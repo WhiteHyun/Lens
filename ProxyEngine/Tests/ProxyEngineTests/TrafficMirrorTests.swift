@@ -371,6 +371,22 @@ struct TrafficMirrorTests {
     #expect(mirror.existingTransaction(byId: id) == nil)
   }
 
+  private func capture(_ path: String, at offset: TimeInterval) throws -> UUID {
+    let transaction = try HttpTransaction(
+      sequenceNumber: core.nextSequenceNumber,
+      startTime: Date(timeIntervalSinceReferenceDate: offset),
+      method: "POST",
+      url: #require(URL(string: "https://api.example.com\(path)")),
+      host: "api.example.com",
+      requestHeaders: [("Content-Type", "application/json")],
+      requestBody: Data("{\"q\":1}".utf8),
+      requestSize: 7,
+      isHTTPS: true,
+    )
+    core.capture(transaction)
+    return transaction.id
+  }
+
   private func expectRun(_ group: UUID, _ ids: [UUID]) {
     for store in [core, mirror] {
       #expect(store.nPlusOneCalls(in: group).map(\.id) == ids)
@@ -382,27 +398,27 @@ struct TrafficMirrorTests {
   func `an N+1 run is kept as calls join and leave, and redraws only its readers`() async throws {
     var users = [UUID]()
     for item in 1 ... 4 {
-      try await users.append(request("/users/\(item)"))
+      try users.append(capture("/users/\(item)", at: Double(item) / 10))
     }
     var version = sync(from: 0)
     let group = users[0]
     expectRun(group, [])
 
     let marked = try await redraws(reading: { _ = mirror.nPlusOneCalls(in: group) }, when: {
-      try await users.append(request("/users/5"))
+      try users.append(capture("/users/5", at: 0.5))
       version = sync(from: version)
     })
     #expect(marked)
     expectRun(group, users)
 
     let other = try await redraws(reading: { _ = mirror.nPlusOneCalls(in: group) }, when: {
-      _ = try await request("/orders")
+      _ = try capture("/orders", at: 0.5)
       version = sync(from: version)
     })
     #expect(!other)
 
     let joined = try await redraws(reading: { _ = mirror.nPlusOneCalls(in: group) }, when: {
-      try await users.append(request("/users/6"))
+      try users.append(capture("/users/6", at: 0.6))
       version = sync(from: version)
     })
     #expect(joined)
@@ -422,20 +438,20 @@ struct TrafficMirrorTests {
     expectRun(group, [])
   }
 
-  private func nPlusOneRun() async throws -> [UUID] {
+  private func nPlusOneRun() throws -> [UUID] {
     var users = [UUID]()
     for item in 1 ... 5 {
-      try await users.append(request("/users/\(item)"))
+      try users.append(capture("/users/\(item)", at: Double(item) / 10))
     }
     return users
   }
 
   @Test
-  func `a call after its run's calls were all deleted begins a run`() async throws {
-    let users = try await nPlusOneRun()
+  func `a call after its run's calls were all deleted begins a run`() throws {
+    let users = try nPlusOneRun()
     core.deleteTransactions(ids: Set(users))
 
-    let next = try await request("/users/6")
+    let next = try capture("/users/6", at: 0.6)
     sync(from: 0)
     #expect(core.transaction(byId: next)?.nPlusOneGroup == nil)
     expectRun(users[0], [])
@@ -443,7 +459,7 @@ struct TrafficMirrorTests {
 
   @Test
   func `a call upgraded to a WebSocket leaves its run`() async throws {
-    let users = try await nPlusOneRun()
+    let users = try nPlusOneRun()
     let version = sync(from: 0)
     expectRun(users[0], users)
 
@@ -457,10 +473,10 @@ struct TrafficMirrorTests {
   func `a row whose bodies come ahead of its batch joins its run with them`() async throws {
     var users = [UUID]()
     for item in 1 ... 4 {
-      try await users.append(request("/users/\(item)"))
+      try users.append(capture("/users/\(item)", at: Double(item) / 10))
     }
     let version = sync(from: 0)
-    try await users.append(request("/users/5"))
+    try users.append(capture("/users/5", at: 0.5))
     try await respond(users[1])
 
     let bodies = try #require(core.bodies(for: users[1]))
