@@ -1,0 +1,30 @@
+import SwiftUI
+
+extension Font {
+  public static let lensDisplayLarge: Font = .system(size: 30, weight: .bold)
+  public static let lensDisplayMedium: Font = .system(size: 28, weight: .bold)
+  public static let lensDisplaySmall: Font = .system(size: 26, weight: .bold)
+  public static let lensTitleLarge: Font = .system(size: 24, weight: .bold)
+  public static let lensTitleMedium: Font = .system(size: 22, weight: .bold)
+  public static let lensTitleSmall: Font = .system(size: 20, weight: .bold)
+  public static let lensTitleSmallWeak: Font = .system(size: 20, weight: .semibold)
+  public static let lensTitleXSmall: Font = .system(size: 17, weight: .bold)
+  public static let lensBodyLarge: Font = .system(size: 19)
+  public static let lensBodyMedium: Font = .system(size: 17)
+  public static let lensBodyMediumStrong: Font = .system(size: 17, weight: .medium)
+  public static let lensBodyXSmall: Font = .system(size: 13)
+  public static let lensLabelLarge: Font = .system(size: 19, weight: .semibold)
+  public static let lensLabelMedium: Font = .system(size: 17, weight: .semibold)
+  public static let lensLabelSmall: Font = .system(size: 15, weight: .semibold)
+  public static let lensLabelXSmall: Font = .system(size: 13, weight: .semibold)
+  public static let lensSubtextLarge: Font = .system(size: 15)
+  public static let lensSubtextMedium: Font = .system(size: 13)
+  public static let lensSubtextSmall: Font = .system(size: 12)
+
+  public static let appHeadline: Font = .system(size: 13, weight: .semibold)
+  public static let appBody: Font = .system(size: 12)
+  public static let appCaption: Font = .system(size: 11)
+  public static let appMono: Font = .system(size: 12, design: .monospaced)
+  public static let appMonoSmall: Font = .system(size: 11, design: .monospaced)
+  public static let appBadge: Font = .system(size: 10, weight: .semibold)
+}

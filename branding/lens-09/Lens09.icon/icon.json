@@ -1,0 +1,96 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.95,0.95,0.97,1"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.07,0.075,0.10,1"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "01 \u2014 Upper pane",
+      "layers": [
+        {
+          "image-name": "upper-pane.svg",
+          "name": "Upper pane",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.66,0.67,0.93,1"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.72,0.73,0.98,1"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1,1,1,1"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "blur-material": 0.18,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.25
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.58
+      }
+    },
+    {
+      "name": "02 \u2014 Lower pane",
+      "layers": [
+        {
+          "image-name": "lower-pane.svg",
+          "name": "Lower pane",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.72,0.80,0.92,1"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.68,0.80,0.98,1"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1,1,1,1"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "blur-material": 0.18,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.25
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.58
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

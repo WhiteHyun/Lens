@@ -1,0 +1,88 @@
+only_rules:
+  - fatal_error_message
+  - implicitly_unwrapped_optional
+  - legacy_cggeometry_functions
+  - legacy_constant
+  - legacy_constructor
+  - legacy_nsgeometry_functions
+  - unused_optional_binding
+  - unowned_variable_capture
+  - custom_rules
+
+excluded:
+  - Carthage
+  - Pods
+  - .build
+  - "**/.build"
+  - build
+
+indentation: 2
+
+custom_rules:
+  no_objcMembers:
+    name: "@objcMembers"
+    regex: "@objcMembers"
+    message: "Explicitly use @objc on each member you want to expose to Objective-C"
+    severity: error
+  no_direct_standard_out_logs:
+    name: "Writing log messages directly to standard out is disallowed"
+    regex: "(\\bprint|\\bdebugPrint|\\bdump|Swift\\.print|Swift\\.debugPrint|Swift\\.dump|_printChanges)\\s*\\("
+    match_kinds:
+    - identifier
+    message: "Don't commit `print(…)`, `debugPrint(…)`, `dump(…)`, or `_printChanges()` as they write to standard out in release. Either log to a dedicated logging system or silence this warning in debug-only scenarios explicitly using `// swiftlint:disable:next no_direct_standard_out_logs`"
+    severity: error
+  no_file_literal:
+    name: "#file is disallowed"
+    regex: "(\\b#file\\b)"
+    match_kinds:
+    - identifier
+    message: "Instead of #file, use #fileID"
+    severity: error
+  no_filepath_literal:
+    name: "#filePath is disallowed"
+    regex: "(\\b#filePath\\b)"
+    match_kinds:
+    - identifier
+    message: "Instead of #filePath, use #fileID."
+    severity: error
+  no_unchecked_sendable:
+    name: "`@unchecked Sendable` is discouraged."
+    regex: "@unchecked Sendable"
+    match_kinds:
+    - attribute.builtin
+    - typeidentifier
+    message: "Instead of using `@unchecked Sendable`, consider a safe alternative like a standard `Sendable` conformance or using `@preconcurrency import`. If you really must use `@unchecked Sendable`, you can add a `// swiftlint:disable:next no_unchecked_sendable` annotation with an explanation for how we know the type is thread-safe, and why we have to use @unchecked Sendable instead of Sendable. More explanation and suggested safe alternatives are available at https://github.com/airbnb/swift#unchecked-sendable."
+    severity: error
+  no_unwrapped_store_binding:
+    name: "Binding($store.…) unwraps an optional"
+    regex: "Binding\\(\\s*\\$store\\."
+    excluded_match_kinds:
+    - comment
+    - doccomment
+    message: "A field reads its binding once more after the optional has gone to nil (Cancel, a save), and the unwrapped binding traps. Bind through the optional with a helper on it, as `$store.draft.name` does (EnvironmentMenu.NameDraft?)."
+    severity: error
+  no_publisher_values:
+    name: "publisher.values drops changes"
+    regex: "\\.publisher\\s*(\\.removeDuplicates\\([^)]*\\)\\s*)?\\.values\\b"
+    excluded_match_kinds:
+    - comment
+    - doccomment
+    message: "While the loop handles one change, publisher.values drops the ones that follow, so the screen stays behind the database. Use Fetch's latestValues (LensDatabase)."
+    severity: error
+  no_string_localized_resource:
+    name: "String(localized:) with a resource"
+    regex: "String\\(\\s*localized:\\s*[^\"\\s)]"
+    excluded: "Tests/"
+    message: "Use catalogText(_:) for a LocalizedStringResource. Outside English, Foundation reads the whole string table again on every String(localized:) call with a resource. A literal, String(localized: \"…\"), is fine."
+    severity: error
+  comment_names_outside_cause:
+    name: "Comments only for causes outside this code"
+    regex: '(?<!:)(//(?!/?\s?(swiftlint:|swiftformat:|swift-tools-version|(SwiftUI|AppKit|TextKit|WebKit|Foundation|macOS|launchd|Xcode|NIO|CloudKit|SQLite|SQLiteData|TCA|Sparkle|Amplitude|RFC \d+[0-9. ]*): [^\n가-힣]*(\n|$)))|/[*])'
+    match_kinds:
+    - comment
+    - comment.mark
+    - comment.url
+    - doccomment
+    - doccomment.field
+    message: "Say it with a name, a type or a test. A comment stays only for behavior forced from outside, in one English line that names the cause: `// AppKit: …`, `// RFC 6455 5.4: …`."
+    severity: error

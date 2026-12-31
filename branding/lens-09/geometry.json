@@ -1,0 +1,22 @@
+{
+  "name": "Lens 09 — Split Lens",
+  "version": 1,
+  "viewBox": [0, 0, 1024, 1024],
+  "fill": "#777DFF",
+  "bounds": { "x": 192, "y": 152, "width": 640, "height": 720 },
+  "center": { "x": 512, "y": 512 },
+  "nominalSeamWidth": 60,
+  "coordinateSystem": "SVG: origin top-left, x right, y down",
+  "panes": [
+    {
+      "id": "upper-pane",
+      "file": "upper-pane.svg",
+      "path": "M 440 152 C 303.033 152 192 263.033 192 400 C 192 536.967 303.033 648 440 648 C 468 648 496 645 524 640 L 524 610 L 486 610 C 460.595 610 440 589.405 440 564 L 440 152 Z"
+    },
+    {
+      "id": "lower-pane",
+      "file": "lower-pane.svg",
+      "path": "M 500 386 C 683.363 386 832 494.794 832 629 C 832 763.206 720.967 872 584 872 L 584 598 C 584 571.494 562.506 550 536 550 L 500 550 L 500 386 Z"
+    }
+  ]
+}

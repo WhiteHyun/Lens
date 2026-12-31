@@ -1,0 +1,10 @@
+Lens
+Copyright 2026 SeungHyun Hong
+
+The Apache License 2.0 in LICENSE covers the source code and documents of this
+repository. It does not cover:
+
+- the name "Lens" and its icon (Lens/LensIcon.icon, branding/, website/favicon.svg)
+- the music of the welcome screen (Lens/Ethereal Login Glow.mp3)
+
+THIRD_PARTY_NOTICES.txt lists the licenses of the software that Lens includes.

@@ -1,0 +1,45 @@
+#!/bin/bash
+set -e
+
+if command -v mise &>/dev/null; then
+  eval "$(mise activate bash)"
+elif [ -x "$HOME/.local/bin/mise" ]; then
+  eval "$("$HOME/.local/bin/mise" activate bash)"
+fi
+
+# Xcode: reorders the project file's IDs on every build.
+PBXPROJ_PATH="Lens.xcodeproj/project.pbxproj"
+if [ -f "$PBXPROJ_PATH" ] \
+  && ! git diff --quiet -- "$PBXPROJ_PATH" \
+  && git diff --cached --quiet -- "$PBXPROJ_PATH"; then
+  echo "Reverting unstaged $PBXPROJ_PATH reorder churn (Xcode auto-rewrite)."
+  git checkout -- "$PBXPROJ_PATH"
+fi
+
+STAGED_FILES=$(git diff --diff-filter=d --cached --name-only)
+if [ -n "$STAGED_FILES" ]; then
+  echo "$STAGED_FILES" | tr '\n' '\0' | xargs -0 scripts/check-rules.py
+fi
+
+STAGED_SWIFT_FILES=$(git diff --diff-filter=d --cached --name-only | grep '\.swift$' || true)
+
+if [ -z "$STAGED_SWIFT_FILES" ]; then
+  exit 0
+fi
+
+echo "Running SwiftFormat..."
+echo "$STAGED_SWIFT_FILES" | xargs swiftformat
+
+echo "Running SwiftLint..."
+LINT_RESULT=0
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+echo "$STAGED_SWIFT_FILES" | xargs swiftlint lint --quiet || LINT_RESULT=$?
+
+echo "$STAGED_SWIFT_FILES" | xargs git add
+
+if [ $LINT_RESULT -ne 0 ]; then
+  echo "SwiftLint violations found. Fix them before committing."
+  exit 1
+fi
+
+echo "Pre-commit checks passed."

@@ -1,0 +1,3 @@
+// Copy to Local.Production.xcconfig and use lens-production's public key.
+// Release CI supplies this public value as an xcodebuild setting.
+LENS_SUPABASE_PUBLISHABLE_KEY = REPLACE_WITH_SB_PUBLISHABLE_KEY

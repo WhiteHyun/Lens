@@ -1,0 +1,37 @@
+{
+  "name": "lens-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Supabase Auth/Postgres and TypeScript/Deno Edge Functions for the Lens API",
+  "packageManager": "npm@12.0.1",
+  "engines": {
+    "node": ">=22.22.2",
+    "npm": ">=12"
+  },
+  "scripts": {
+    "check": "node --test scripts/*.test.mjs && deno fmt --check --config supabase/functions/deno.json supabase/functions gateway/src && deno lint --config supabase/functions/deno.json supabase/functions gateway/src && deno check --config supabase/functions/deno.json supabase/functions/*/index.ts supabase/functions/_shared/*.ts gateway/src/index.ts && deno test --config supabase/functions/deno.json --allow-env supabase/functions gateway/src",
+    "format": "deno fmt --config supabase/functions/deno.json supabase/functions gateway/src",
+    "gateway:dev": "npx --yes wrangler@4.112.0 dev --config gateway/wrangler.jsonc --env-file gateway/.dev.vars --local",
+    "gateway:check": "npm run gateway:check:preview && npm run gateway:check:production",
+    "gateway:check:preview": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env=\"\" --secrets-file gateway/.secrets.preview.example --dry-run",
+    "gateway:check:production": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env production --secrets-file gateway/.secrets.production.example --dry-run",
+    "gateway:deploy:preview": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env=\"\"",
+    "gateway:deploy:preview:with-secrets": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env=\"\" --secrets-file gateway/.secrets.preview",
+    "gateway:deploy:production": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env production",
+    "gateway:deploy:production:with-secrets": "npx --yes wrangler@4.112.0 deploy --config gateway/wrangler.jsonc --env production --secrets-file gateway/.secrets.production",
+    "gateway:rollback:production": "npx --yes wrangler@4.112.0 rollback --config gateway/wrangler.jsonc --env production",
+    "start": "supabase start",
+    "stop": "supabase stop",
+    "status": "supabase status",
+    "functions:serve": "supabase functions serve --env-file supabase/.env.local",
+    "auth:request-otp": "node scripts/email-otp-smoke.mjs request",
+    "auth:verify-otp": "node scripts/email-otp-smoke.mjs verify"
+  },
+  "devDependencies": {
+    "deno": "2.9.3",
+    "supabase": "2.109.1"
+  },
+  "allowScripts": {
+    "deno@2.9.3": true
+  }
+}

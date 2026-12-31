@@ -1,0 +1,5 @@
+LENS_SUPABASE_URL = https:/$()/yfpkrdetsbwanlfltvoq.supabase.co
+LENS_SUPABASE_PUBLISHABLE_KEY =
+LENS_LICENSE_API_BASE_URL = https:/$()/api.lens.whitehyun.com
+
+#include? "Local.Production.xcconfig"

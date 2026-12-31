@@ -1,0 +1,681 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to build
+        required: true
+        type: string
+      publish:
+        description: Publish the DMG and appcast to lens-updates
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lens-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish DMG
+    runs-on: macos-26
+    timeout-minutes: 120
+    environment: release
+    env:
+      DEVELOPER_ID_APPLICATION: "Developer ID Application: SeungHyun Hong (2ZQR76M3UH)"
+      DEVELOPMENT_TEAM: 2ZQR76M3UH
+      LENS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.LENS_SUPABASE_PUBLISHABLE_KEY }}
+      LEGACY_LENS_SUPABASE_URL: ${{ vars.LENS_SUPABASE_URL }}
+      LENS_SENTRY_DSN: ${{ vars.LENS_SENTRY_DSN }}
+      LENS_AMPLITUDE_API_KEY: ${{ vars.LENS_AMPLITUDE_API_KEY }}
+      PYTHON_VERSION: 3.14.6
+      SENTRY_CLI_VERSION: 3.8.2
+      SENTRY_CLI_SHA256: c80d92b6d34eb64fe7402f56cc7968fbb15aab1c763254ad428b55cc98ec7dcf
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      PUBLISH_RELEASE: ${{ github.event_name == 'push' || inputs.publish }}
+      TOOLS_DIR: ${{ github.workspace }}/release-tools
+      HAS_DISTRIBUTION_KEYS: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' && secrets.LENS_PLUGINS_DEPLOY_KEY != '' }}
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ env.RELEASE_TAG }}
+          path: source
+
+      - name: Check out release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+
+      - name: Free disk space
+        # GitHub: a macOS runner has as little as 14 GB free, and its other Xcodes take several GB each.
+        if: runner.environment == 'github-hosted'
+        run: |
+          selected="$(xcode-select -p)"
+          for app in /Applications/Xcode*.app; do
+            if [[ ! -L "${app}" && ! "${app}/Contents/Developer" -ef "${selected}" ]]; then
+              sudo rm -rf "${app}"
+            fi
+          done
+          df -h /System/Volumes/Data
+
+      - name: Ensure Metal compiler is available
+        run: |
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun metal --version
+
+      - name: Install mise
+        run: brew install mise
+
+      - name: Generate Xcode project
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+
+          if [[ -f Project.swift ]]; then
+            mise trust
+            mise install tuist
+            mise exec -- tuist generate --no-open
+            echo "XCODE_CONTAINER=-workspace Lens.xcworkspace" >> "${GITHUB_ENV}"
+          else
+            echo "XCODE_CONTAINER=-project Lens.xcodeproj" >> "${GITHUB_ENV}"
+          fi
+
+      - name: Validate tag and project version
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+
+          if [[ ! "${RELEASE_TAG}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Release tag must use vX.Y.Z format: ${RELEASE_TAG}" >&2
+            exit 1
+          fi
+
+          version="${BASH_REMATCH[1]}"
+          release_commit="$(git rev-list -n 1 "${RELEASE_TAG}")"
+          git fetch origin main --no-tags
+          if ! git merge-base --is-ancestor "${release_commit}" origin/main; then
+            echo "Release tag ${RELEASE_TAG} is not on the main branch." >&2
+            exit 1
+          fi
+
+          release_scheme=Lens
+          if [[ -f Lens.xcodeproj/xcshareddata/xcschemes/Lens-Production.xcscheme ]]; then
+            release_scheme=Lens-Production
+          fi
+
+          # shellcheck disable=SC2086 # XCODE_CONTAINER is a flag and its value.
+          build_settings="$(xcodebuild \
+            ${XCODE_CONTAINER} \
+            -scheme "${release_scheme}" \
+            -configuration Release \
+            -derivedDataPath "${RUNNER_TEMP}/Lens-DerivedData-${GITHUB_RUN_ID}" \
+            -clonedSourcePackagesDirPath "${RUNNER_TEMP}/Lens-SourcePackages-${GITHUB_RUN_ID}" \
+            -disablePackageRepositoryCache \
+            -showBuildSettings)"
+          project_version="$(awk '/ MARKETING_VERSION = / { print $3; exit }' <<< "${build_settings}")"
+          build_version="$(awk '/ CURRENT_PROJECT_VERSION = / { print $3; exit }' <<< "${build_settings}")"
+          if [[ "${release_scheme}" == "Lens-Production" ]]; then
+            supabase_url="$(awk '/ LENS_SUPABASE_URL = / { print $3; exit }' <<< "${build_settings}")"
+            api_url="$(awk '/ LENS_LICENSE_API_BASE_URL = / { print $3; exit }' <<< "${build_settings}")"
+          else
+            supabase_url="${LEGACY_LENS_SUPABASE_URL}"
+            api_url="https://api.lens.whitehyun.com"
+          fi
+
+          if [[ "${version}" != "${project_version}" ]]; then
+            echo "Tag ${version} does not match MARKETING_VERSION ${project_version}." >&2
+            exit 1
+          fi
+          if [[ ! "${build_version}" =~ ^[0-9]+$ ]]; then
+            echo "CURRENT_PROJECT_VERSION must be a positive integer: ${build_version}" >&2
+            exit 1
+          fi
+
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+          echo "BUILD_VERSION=${build_version}" >> "${GITHUB_ENV}"
+          echo "RELEASE_COMMIT=${release_commit}" >> "${GITHUB_ENV}"
+          echo "RELEASE_SCHEME=${release_scheme}" >> "${GITHUB_ENV}"
+          echo "LENS_SUPABASE_URL=${supabase_url}" >> "${GITHUB_ENV}"
+          echo "LENS_LICENSE_API_BASE_URL=${api_url}" >> "${GITHUB_ENV}"
+
+      - name: Check out update repository
+        uses: actions/checkout@v4
+        with:
+          repository: WhiteHyun/lens-updates
+          path: lens-updates
+          ssh-key: ${{ secrets.LENS_UPDATES_DEPLOY_KEY }}
+
+      - name: Validate update sequence
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          appcast_path="${GITHUB_WORKSPACE}/lens-updates/appcast.xml"
+          latest_build="$(awk -F '[<>]' '/<sparkle:version>/ { print $3; exit }' "${appcast_path}")"
+          if [[ ! "${latest_build}" =~ ^[0-9]+$ ]]; then
+            echo "Published Sparkle build version is not numeric: ${latest_build}" >&2
+            exit 1
+          fi
+          if (( BUILD_VERSION <= latest_build )); then
+            echo "CURRENT_PROJECT_VERSION ${BUILD_VERSION} must be greater than published build ${latest_build}." >&2
+            exit 1
+          fi
+          if [[ -e "${GITHUB_WORKSPACE}/lens-updates/Lens-${VERSION}.dmg" ]]; then
+            echo "Lens-${VERSION}.dmg is already published." >&2
+            exit 1
+          fi
+
+      - name: Set up release Python
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        working-directory: release-tools
+        run: |
+          set -euo pipefail
+
+          mise trust
+          mise install "python@${PYTHON_VERSION}"
+          python_bin="$(mise exec "python@${PYTHON_VERSION}" -- which python3)"
+          "${python_bin}" --version
+          echo "PYTHON_BIN=${python_bin}" >> "${GITHUB_ENV}"
+
+      - name: Create temporary signing keychain
+        shell: bash
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          DEVELOPER_ID_PROVISIONING_PROFILE_BASE64: ${{ secrets.DEVELOPER_ID_PROVISIONING_PROFILE_BASE64 }}
+          DEVELOPER_ID_CORE_PROVISIONING_PROFILE_BASE64: ${{ secrets.DEVELOPER_ID_CORE_PROVISIONING_PROFILE_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${DEVELOPER_ID_CORE_PROVISIONING_PROFILE_BASE64}" ]]; then
+            echo "Set the DEVELOPER_ID_CORE_PROVISIONING_PROFILE_BASE64 secret to the core's Developer ID profile." >&2
+            exit 1
+          fi
+
+          temp_keychain="${RUNNER_TEMP}/lens-release-${GITHUB_RUN_ID}.keychain-db"
+          original_keychains="${RUNNER_TEMP}/lens-original-keychains-${GITHUB_RUN_ID}.txt"
+          p12_path="${RUNNER_TEMP}/lens-developer-id-${GITHUB_RUN_ID}.p12"
+          api_key_path="${RUNNER_TEMP}/AuthKey-${GITHUB_RUN_ID}.p8"
+          sparkle_key_path="${RUNNER_TEMP}/lens-sparkle-${GITHUB_RUN_ID}.txt"
+          notary_profile="LensNotary-${GITHUB_RUN_ID}"
+          keychain_password="$(openssl rand -base64 32)"
+          profile_install_dir="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles"
+
+          echo "ORIGINAL_KEYCHAINS_FILE=${original_keychains}" >> "${GITHUB_ENV}"
+          echo "P12_PATH=${p12_path}" >> "${GITHUB_ENV}"
+          echo "API_KEY_PATH=${api_key_path}" >> "${GITHUB_ENV}"
+          echo "SPARKLE_KEY_PATH=${sparkle_key_path}" >> "${GITHUB_ENV}"
+          echo "NOTARY_PROFILE=${notary_profile}" >> "${GITHUB_ENV}"
+
+          security list-keychains -d user | \
+            sed -E 's/^[[:space:]]*"//; s/"$//' > "${original_keychains}"
+          printf '%s' "${DEVELOPER_ID_P12_BASE64}" | base64 -D > "${p12_path}"
+          printf '%s' "${APP_STORE_CONNECT_API_KEY_P8}" > "${api_key_path}"
+          printf '%s' "${SPARKLE_ED_PRIVATE_KEY}" > "${sparkle_key_path}"
+          chmod 600 "${p12_path}" "${api_key_path}" "${sparkle_key_path}"
+
+          install_profile() {
+            local encoded="$1" bundle_id="$2" prefix="$3"
+            local path="${RUNNER_TEMP}/${bundle_id}-${GITHUB_RUN_ID}.provisionprofile"
+            local plist_path="${RUNNER_TEMP}/${bundle_id}-${GITHUB_RUN_ID}.plist"
+            echo "${prefix}_PATH=${path}" >> "${GITHUB_ENV}"
+            echo "${prefix}_PLIST_PATH=${plist_path}" >> "${GITHUB_ENV}"
+            printf '%s' "${encoded}" | base64 -D > "${path}"
+            security cms -D -i "${path}" > "${plist_path}"
+            local uuid
+            uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${plist_path}")"
+            local install_path="${profile_install_dir}/${uuid}.provisionprofile"
+            echo "${prefix}_INSTALL_PATH=${install_path}" >> "${GITHUB_ENV}"
+            mkdir -p "${profile_install_dir}"
+            cp "${path}" "${install_path}"
+            chmod 600 "${path}" "${plist_path}" "${install_path}"
+
+            "${PYTHON_BIN}" - "${plist_path}" "${DEVELOPMENT_TEAM}.${bundle_id}" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as profile_file:
+              profile = plistlib.load(profile_file)
+          entitlements = profile.get("Entitlements", {})
+          application_identifier = sys.argv[2]
+          if entitlements.get("com.apple.application-identifier") != application_identifier:
+              raise SystemExit(f"Developer ID profile is not for {application_identifier}.")
+          if "iCloud.com.whitehyun.Lens" not in entitlements.get(
+              "com.apple.developer.icloud-container-identifiers", []
+          ):
+              raise SystemExit(f"{application_identifier}'s Developer ID profile does not authorize the Lens CloudKit container.")
+          icloud_services = entitlements.get("com.apple.developer.icloud-services", [])
+          if icloud_services != "*" and (
+              not isinstance(icloud_services, list) or "CloudKit" not in icloud_services
+          ):
+              raise SystemExit(f"{application_identifier}'s Developer ID profile does not authorize CloudKit.")
+          if entitlements.get("com.apple.developer.aps-environment") != "production":
+              raise SystemExit(f"{application_identifier}'s Developer ID profile does not authorize production push notifications.")
+          PY
+
+            echo "${prefix}_SPECIFIER=${uuid}" >> "${GITHUB_ENV}"
+          }
+          install_profile "${DEVELOPER_ID_PROVISIONING_PROFILE_BASE64}" com.whitehyun.Lens DEVELOPER_ID_PROFILE
+          install_profile "${DEVELOPER_ID_CORE_PROVISIONING_PROFILE_BASE64}" com.whitehyun.Lens.core DEVELOPER_ID_CORE_PROFILE
+
+          echo "TEMP_KEYCHAIN=${temp_keychain}" >> "${GITHUB_ENV}"
+
+          security create-keychain -p "${keychain_password}" "${temp_keychain}"
+          security set-keychain-settings -lut 21600 "${temp_keychain}"
+          security unlock-keychain -p "${keychain_password}" "${temp_keychain}"
+
+          keychains=("${temp_keychain}")
+          while IFS= read -r keychain; do
+            [[ -n "${keychain}" ]] && keychains+=("${keychain}")
+          done < "${original_keychains}"
+          security list-keychains -d user -s "${keychains[@]}"
+
+          security import "${p12_path}" \
+            -k "${temp_keychain}" \
+            -P "${DEVELOPER_ID_P12_PASSWORD}" \
+            -T /usr/bin/codesign \
+            -T /usr/bin/security
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s \
+            -k "${keychain_password}" \
+            "${temp_keychain}"
+
+          if ! security find-identity -v -p codesigning "${temp_keychain}" | \
+            grep -F "${DEVELOPER_ID_APPLICATION}"; then
+            echo "Developer ID identity was not imported into the temporary keychain." >&2
+            exit 1
+          fi
+
+          xcrun notarytool store-credentials "${notary_profile}" \
+            --key "${api_key_path}" \
+            --key-id "${APP_STORE_CONNECT_KEY_ID}" \
+            --issuer "${APP_STORE_CONNECT_ISSUER_ID}" \
+            --keychain "${temp_keychain}"
+
+      - name: Resolve packages, archive, and export app
+        shell: bash
+        working-directory: source
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          set -euo pipefail
+
+          source_packages="${RUNNER_TEMP}/Lens-SourcePackages-${GITHUB_RUN_ID}"
+          derived_data="${RUNNER_TEMP}/Lens-DerivedData-${GITHUB_RUN_ID}"
+          archive_path="${RUNNER_TEMP}/Lens-${VERSION}.xcarchive"
+          export_path="${RUNNER_TEMP}/Lens-export-${GITHUB_RUN_ID}"
+          export_options_path="${RUNNER_TEMP}/Lens-DeveloperIDExportOptions-${GITHUB_RUN_ID}.plist"
+
+          echo "SOURCE_PACKAGES=${source_packages}" >> "${GITHUB_ENV}"
+          echo "DERIVED_DATA=${derived_data}" >> "${GITHUB_ENV}"
+          echo "ARCHIVE_PATH=${archive_path}" >> "${GITHUB_ENV}"
+          echo "EXPORT_PATH=${export_path}" >> "${GITHUB_ENV}"
+          echo "EXPORT_OPTIONS_PATH=${export_options_path}" >> "${GITHUB_ENV}"
+
+          cp "${TOOLS_DIR}/scripts/DeveloperIDExportOptions.plist" "${export_options_path}"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "${export_options_path}"
+          /usr/libexec/PlistBuddy \
+            -c "Add :provisioningProfiles:com.whitehyun.Lens string ${DEVELOPER_ID_PROFILE_SPECIFIER}" \
+            -c "Add :provisioningProfiles:com.whitehyun.Lens.core string ${DEVELOPER_ID_CORE_PROFILE_SPECIFIER}" \
+            "${export_options_path}"
+
+          if ! xcrun swift - <<'SWIFT'
+          import Darwin
+          import Foundation
+
+          for key in ["LENS_SUPABASE_URL", "LENS_LICENSE_API_BASE_URL"] {
+            guard
+              let rawURL = ProcessInfo.processInfo.environment[key],
+              let components = URLComponents(string: rawURL),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil,
+              components.path.isEmpty || components.path == "/",
+              components.port.map({ 1 ... 65_535 ~= $0 }) ?? true,
+              scheme == "https"
+            else {
+              exit(EXIT_FAILURE)
+            }
+          }
+          SWIFT
+          then
+            echo "Release configuration must provide HTTPS Supabase and API origins without paths." >&2
+            exit 1
+          fi
+          if [[ ! "${LENS_SUPABASE_PUBLISHABLE_KEY}" =~ ^sb_publishable_.{8,}$ ]]; then
+            echo "Release environment must provide a Supabase publishable key." >&2
+            exit 1
+          fi
+
+          if [[ -z "${LENS_SENTRY_DSN}" || -z "${LENS_AMPLITUDE_API_KEY}" ]]; then
+            echo "::warning::LENS_SENTRY_DSN or LENS_AMPLITUDE_API_KEY isn't set: this release sends no crash reports or usage statistics."
+          fi
+
+          # shellcheck disable=SC2086 # XCODE_CONTAINER is a flag and its value.
+          xcodebuild archive \
+            ${XCODE_CONTAINER} \
+            -scheme "${RELEASE_SCHEME}" \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "${archive_path}" \
+            -derivedDataPath "${derived_data}" \
+            -clonedSourcePackagesDirPath "${source_packages}" \
+            -disablePackageRepositoryCache \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="${DEVELOPER_ID_APPLICATION}" \
+            DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}" \
+            LENS_PROVISIONING_PROFILE_SPECIFIER="${DEVELOPER_ID_PROFILE_SPECIFIER}" \
+            LENS_CORE_PROVISIONING_PROFILE_SPECIFIER="${DEVELOPER_ID_CORE_PROFILE_SPECIFIER}" \
+            LENS_SUPABASE_PUBLISHABLE_KEY="${LENS_SUPABASE_PUBLISHABLE_KEY}" \
+            LENS_SUPABASE_URL="${LENS_SUPABASE_URL}" \
+            LENS_LICENSE_API_BASE_URL="${LENS_LICENSE_API_BASE_URL}" \
+            LENS_SENTRY_DSN="${LENS_SENTRY_DSN}" \
+            LENS_AMPLITUDE_API_KEY="${LENS_AMPLITUDE_API_KEY}" \
+            OTHER_CODE_SIGN_FLAGS="--keychain ${TEMP_KEYCHAIN}"
+
+          sentry_cli="${RUNNER_TEMP}/sentry-cli-${GITHUB_RUN_ID}"
+          fetch_sentry_cli() {
+            if ! curl -fsSL --retry 3 -o "${sentry_cli}" \
+              "https://github.com/getsentry/sentry-cli/releases/download/${SENTRY_CLI_VERSION}/sentry-cli-Darwin-arm64"; then
+              echo "::warning::Downloading sentry-cli ${SENTRY_CLI_VERSION} failed."
+              return 1
+            fi
+            if ! echo "${SENTRY_CLI_SHA256}  ${sentry_cli}" | shasum -a 256 -c -; then
+              echo "::warning::sentry-cli ${SENTRY_CLI_VERSION} doesn't match SENTRY_CLI_SHA256."
+              rm -f "${sentry_cli}"
+              return 1
+            fi
+            chmod +x "${sentry_cli}"
+          }
+          run_sentry_cli() {
+            "${sentry_cli}" --url https://sentry.io/ "$@"
+          }
+          sentry_release="lens@${VERSION}+${BUILD_VERSION}"
+          create_sentry_release() {
+            run_sentry_cli releases new --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" "${sentry_release}" \
+              && run_sentry_cli releases set-commits --org "${SENTRY_ORG}" --auto --ignore-missing "${sentry_release}" \
+              && run_sentry_cli releases finalize --org "${SENTRY_ORG}" "${sentry_release}"
+          }
+          if [[ -n "${SENTRY_AUTH_TOKEN}" ]]; then
+            if ! fetch_sentry_cli; then
+              echo "::warning::Without sentry-cli, crash reports from this release won't be symbolicated."
+            else
+              if run_sentry_cli debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" \
+                "${archive_path}/dSYMs"; then
+                echo "Uploaded the dSYMs to Sentry."
+              else
+                echo "::warning::Uploading the dSYMs to Sentry failed; crash reports from this release won't be symbolicated."
+              fi
+              if [[ "${PUBLISH_RELEASE}" == "true" ]]; then
+                if create_sentry_release; then
+                  echo "Created the Sentry release ${sentry_release} with its commits."
+                else
+                  echo "::warning::Creating the Sentry release ${sentry_release} failed; its issues won't name suspect commits."
+                fi
+              fi
+            fi
+          fi
+
+          xcodebuild -exportArchive \
+            -archivePath "${archive_path}" \
+            -exportPath "${export_path}" \
+            -exportOptionsPlist "${export_options_path}" \
+            OTHER_CODE_SIGN_FLAGS="--keychain ${TEMP_KEYCHAIN}"
+
+          app_path="${export_path}/Lens.app"
+          if [[ ! -d "${app_path}" ]]; then
+            echo "Archived app does not exist: ${app_path}" >&2
+            exit 1
+          fi
+
+          archived_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${app_path}/Contents/Info.plist")"
+          archived_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${app_path}/Contents/Info.plist")"
+          [[ "${archived_version}" == "${VERSION}" ]]
+          [[ "${archived_build}" == "${BUILD_VERSION}" ]]
+          core_path="${app_path}/Contents/Library/LoginItems/LensCore.app"
+          if [[ -L "${core_path}" || ! -x "${core_path}/Contents/MacOS/LensCore" ]]; then
+            echo "Exported app does not contain the Lens core: ${core_path}" >&2
+            exit 1
+          fi
+          core_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${core_path}/Contents/Info.plist")"
+          if [[ "${core_version}" != "${VERSION}" ]]; then
+            echo "The embedded core is version ${core_version}, not ${VERSION}." >&2
+            exit 1
+          fi
+          archived_supabase_url="$(/usr/libexec/PlistBuddy -c 'Print :LensSupabaseURL' "${app_path}/Contents/Info.plist")"
+          archived_supabase_key="$(/usr/libexec/PlistBuddy -c 'Print :LensSupabasePublishableKey' "${app_path}/Contents/Info.plist")"
+          if [[ "${RELEASE_SCHEME}" == "Lens-Production" ]]; then
+            archived_api_url="$(/usr/libexec/PlistBuddy -c 'Print :LensAPIBaseURL' "${app_path}/Contents/Info.plist")"
+            if [[ "${archived_api_url}" != "${LENS_LICENSE_API_BASE_URL}" ]]; then
+              echo "Exported app is missing the production Lens API URL." >&2
+              exit 1
+            fi
+          fi
+          if [[ "${archived_supabase_url}" != "${LENS_SUPABASE_URL}" ]]; then
+            echo "Exported app is missing the configured Supabase URL." >&2
+            exit 1
+          fi
+          if [[ "${archived_supabase_key}" != "${LENS_SUPABASE_PUBLISHABLE_KEY}" ]]; then
+            echo "Exported app is missing the configured Supabase publishable key." >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "${app_path}"
+          signed_entitlements="${RUNNER_TEMP}/Lens-signed-entitlements-${GITHUB_RUN_ID}.plist"
+          for signed_path in "${app_path}" "${core_path}"; do
+            # codesign: appends to an existing file.
+            rm -f "${signed_entitlements}"
+            codesign -d --entitlements "${signed_entitlements}" --xml "${signed_path}"
+            "${PYTHON_BIN}" - "${signed_entitlements}" "$(basename "${signed_path}")" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as entitlements_file:
+              entitlements = plistlib.load(entitlements_file)
+          name = sys.argv[2]
+          if "iCloud.com.whitehyun.Lens" not in entitlements.get(
+              "com.apple.developer.icloud-container-identifiers", []
+          ):
+              raise SystemExit(f"Exported {name} is missing the Lens CloudKit container entitlement.")
+          if "CloudKit" not in entitlements.get("com.apple.developer.icloud-services", []):
+              raise SystemExit(f"Exported {name} is missing the CloudKit service entitlement.")
+          if entitlements.get("com.apple.developer.icloud-container-environment") != "Production":
+              raise SystemExit(f"Exported {name} is missing the production CloudKit environment entitlement.")
+          if entitlements.get("com.apple.developer.aps-environment") != "production":
+              raise SystemExit(f"Exported {name} is missing the production APNs entitlement.")
+          PY
+          done
+          core_embedded_profile="${core_path}/Contents/embedded.provisionprofile"
+          if [[ ! -f "${core_embedded_profile}" ]]; then
+            echo "Exported core is missing its Developer ID profile: ${core_path}" >&2
+            exit 1
+          fi
+          core_embedded_plist="${RUNNER_TEMP}/Lens-core-embedded-profile-${GITHUB_RUN_ID}.plist"
+          security cms -D -i "${core_embedded_profile}" > "${core_embedded_plist}"
+          core_embedded_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${core_embedded_plist}")"
+          rm -f "${core_embedded_plist}"
+          if [[ "${core_embedded_uuid}" != "${DEVELOPER_ID_CORE_PROFILE_SPECIFIER}" ]]; then
+            echo "Exported core embeds profile ${core_embedded_uuid}, not ${DEVELOPER_ID_CORE_PROFILE_SPECIFIER}." >&2
+            exit 1
+          fi
+          rm -f "${signed_entitlements}"
+
+      - name: Create and notarize DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          release_dir="${RUNNER_TEMP}/Lens-release-${GITHUB_RUN_ID}"
+          app_path="${EXPORT_PATH}/Lens.app"
+          dmg_path="${release_dir}/Lens-${VERSION}.dmg"
+          mkdir -p "${release_dir}"
+          echo "RELEASE_DIR=${release_dir}" >> "${GITHUB_ENV}"
+
+          CODESIGN_IDENTITY="${DEVELOPER_ID_APPLICATION}" \
+          CODESIGN_KEYCHAIN_PATH="${TEMP_KEYCHAIN}" \
+          NOTARY_KEYCHAIN_PROFILE="${NOTARY_PROFILE}" \
+          NOTARY_KEYCHAIN_PATH="${TEMP_KEYCHAIN}" \
+          PYTHON_BIN="${PYTHON_BIN}" \
+            "${TOOLS_DIR}/scripts/create_release_dmg.sh" "${app_path}" "${dmg_path}"
+
+          spctl --assess --type open --context context:primary-signature --verbose=4 "${dmg_path}"
+          echo "DMG_PATH=${dmg_path}" >> "${GITHUB_ENV}"
+
+      - name: Generate DMG appcast
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          updates_dir="${GITHUB_WORKSPACE}/lens-updates"
+          cp "${DMG_PATH}" "${updates_dir}/Lens-${VERSION}.dmg"
+          "${TOOLS_DIR}/scripts/update_download_redirect.sh" "${updates_dir}" "${VERSION}"
+
+          SPARKLE_BIN_DIR="${SOURCE_PACKAGES}/artifacts/sparkle/Sparkle/bin" \
+          SPARKLE_PRIVATE_KEY_FILE="${SPARKLE_KEY_PATH}" \
+          SPARKLE_MAXIMUM_DELTAS=0 \
+            "${TOOLS_DIR}/scripts/generate_sparkle_appcast.sh" "${updates_dir}"
+
+          if ! grep -q "Lens-${VERSION}.dmg" "${updates_dir}/appcast.xml"; then
+            echo "Generated appcast does not reference Lens-${VERSION}.dmg." >&2
+            exit 1
+          fi
+          if grep -Eq 'Lens-[^<"]+\.zip' "${updates_dir}/appcast.xml"; then
+            echo "Generated appcast still references a ZIP archive." >&2
+            exit 1
+          fi
+
+      - name: Upload DMG artifact
+        if: env.PUBLISH_RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lens-${{ env.VERSION }}
+          path: ${{ env.DMG_PATH }}
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Publish update feed
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        working-directory: lens-updates
+        run: |
+          set -euo pipefail
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No lens-updates changes were generated." >&2
+            exit 1
+          fi
+          git diff --cached --check
+          git commit -m "chore(release): publish Lens ${VERSION}"
+          git push origin HEAD:main
+
+      - name: Check out Homebrew tap repository
+        if: env.PUBLISH_RELEASE == 'true' && env.HAS_DISTRIBUTION_KEYS == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: WhiteHyun/homebrew-lens
+          path: homebrew-lens
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+
+      - name: Check out agent plugin repository
+        if: env.PUBLISH_RELEASE == 'true' && env.HAS_DISTRIBUTION_KEYS == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: WhiteHyun/lens-plugins
+          path: lens-plugins
+          ssh-key: ${{ secrets.LENS_PLUGINS_DEPLOY_KEY }}
+
+      - name: Publish Homebrew cask and agent plugin
+        if: env.PUBLISH_RELEASE == 'true' && env.HAS_DISTRIBUTION_KEYS == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          "${TOOLS_DIR}/scripts/update_distribution_repos.sh" \
+            "${GITHUB_WORKSPACE}/homebrew-lens" \
+            "${GITHUB_WORKSPACE}/lens-plugins" \
+            "${VERSION}" \
+            "${DMG_PATH}" \
+            "${GITHUB_WORKSPACE}/source/LensMCP/Sources/LensMCPServer/Resources/SKILL.md"
+
+          for repo in homebrew-lens lens-plugins; do
+            git -C "${GITHUB_WORKSPACE}/${repo}" config user.name 'github-actions[bot]'
+            git -C "${GITHUB_WORKSPACE}/${repo}" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git -C "${GITHUB_WORKSPACE}/${repo}" add -A
+            if git -C "${GITHUB_WORKSPACE}/${repo}" diff --cached --quiet; then
+              echo "${repo} already points at ${VERSION}."
+              continue
+            fi
+            git -C "${GITHUB_WORKSPACE}/${repo}" commit -m "Update Lens to ${VERSION}"
+            git -C "${GITHUB_WORKSPACE}/${repo}" push origin HEAD:main
+          done
+
+      - name: Remove temporary credentials
+        if: always()
+        shell: bash
+        run: |
+          set +e
+
+          if [[ -n "${ORIGINAL_KEYCHAINS_FILE:-}" && -f "${ORIGINAL_KEYCHAINS_FILE}" ]]; then
+            original_keychains=()
+            while IFS= read -r keychain; do
+              [[ -n "${keychain}" ]] && original_keychains+=("${keychain}")
+            done < "${ORIGINAL_KEYCHAINS_FILE}"
+            if (( ${#original_keychains[@]} > 0 )); then
+              security list-keychains -d user -s "${original_keychains[@]}"
+            fi
+          fi
+
+          [[ -n "${TEMP_KEYCHAIN:-}" ]] && security delete-keychain "${TEMP_KEYCHAIN}" 2>/dev/null
+          rm -f \
+            "${P12_PATH:-}" \
+            "${API_KEY_PATH:-}" \
+            "${SPARKLE_KEY_PATH:-}" \
+            "${DEVELOPER_ID_PROFILE_PATH:-}" \
+            "${DEVELOPER_ID_PROFILE_PLIST_PATH:-}" \
+            "${DEVELOPER_ID_PROFILE_INSTALL_PATH:-}" \
+            "${DEVELOPER_ID_CORE_PROFILE_PATH:-}" \
+            "${DEVELOPER_ID_CORE_PROFILE_PLIST_PATH:-}" \
+            "${DEVELOPER_ID_CORE_PROFILE_INSTALL_PATH:-}" \
+            "${EXPORT_OPTIONS_PATH:-}" \
+            "${ORIGINAL_KEYCHAINS_FILE:-}"
+          rm -rf \
+            "${ARCHIVE_PATH:-}" \
+            "${DERIVED_DATA:-}" \
+            "${EXPORT_PATH:-}" \
+            "${SOURCE_PACKAGES:-}" \
+            "${RELEASE_DIR:-}"

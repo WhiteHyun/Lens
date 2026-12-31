@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Supabase local state and secrets
+supabase/.branches/
+supabase/.temp/
+supabase/.env.local
+supabase/.env.development
+supabase/.env.production
+gateway/.dev.vars
+gateway/.dev.vars.*
+!gateway/.dev.vars.example
+gateway/.secrets.*
+!gateway/.secrets.preview.example
+!gateway/.secrets.production.example

@@ -1,0 +1,6 @@
+// Xcode: the empty expansion keeps the slashes of a URL.
+LENS_SUPABASE_URL = https:/$()/flparlxxphbepqgjbvci.supabase.co
+LENS_SUPABASE_PUBLISHABLE_KEY =
+LENS_LICENSE_API_BASE_URL = https:/$()/api-dev.lens.whitehyun.com
+
+#include? "Local.Development.xcconfig"

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Download Lens</title>
+  <meta name="description" content="Download Lens, a native HTTP(S) debugging proxy for the Mac.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .download-page { min-height: 100svh; display: flex; flex-direction: column; }
+    .download-page main { flex: 1; display: grid; place-items: center; }
+    .download-page .cta { padding-top: 60px; padding-bottom: 80px; }
+    .download-page .cta h2 { font-size: clamp(44px, 7vw, 88px); }
+    .download-note { margin: 18px 0 0; font-size: 14px; color: var(--ink-3); }
+    .download-note a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+  </style>
+  <script type="module" src="/download/download.js"></script>
+</head>
+<body class="download-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="lens-mark"><path class="logo-a" d="M 440 152 C 303.033 152 192 263.033 192 400 C 192 536.967 303.033 648 440 648 C 468 648 496 645 524 640 L 524 610 L 486 610 C 460.595 610 440 589.405 440 564 L 440 152 Z"/><path class="logo-b" d="M 500 386 C 683.363 386 832 494.794 832 629 C 832 763.206 720.967 872 584 872 L 584 598 C 584 571.494 562.506 550 536 550 L 500 550 L 500 386 Z"/></g></defs></svg>
+  <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <main>
+    <section class="section cta">
+      <div class="cta-icon" aria-hidden="true">
+        <div class="icon-tile">
+          <svg viewBox="0 0 1024 1024"><use href="#lens-mark"/></svg>
+          <span class="icon-shine"></span>
+        </div>
+      </div>
+      <h2 id="title">Downloading <em>Lens.</em></h2>
+      <p class="lede center" id="lede">Your download should start in a moment.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" id="link" href="https://whitehyun.github.io/lens-updates/download/">Download for Mac</a>
+      </div>
+      <p class="download-note" id="note">Requires macOS 26 or later. <a href="/">Back to Lens</a></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <a class="brand brand-sm" href="/">
+      <svg class="logo" viewBox="172 132 680 760" aria-hidden="true"><use href="#lens-mark"/></svg>
+      Lens
+    </a>
+    <span class="footer-note">Made on a Mac, for Macs. © 2026</span>
+  </footer>
+</body>
+</html>

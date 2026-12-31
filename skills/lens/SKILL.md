@@ -1,0 +1,1 @@
+../../LensMCP/Sources/LensMCPServer/Resources/SKILL.md

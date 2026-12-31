@@ -1,0 +1,6 @@
+// Copy to Local.Development.xcconfig and use lens-development's public key.
+// Never put a service-role key or OAuth client secret in app configuration.
+LENS_SUPABASE_PUBLISHABLE_KEY = REPLACE_WITH_SB_PUBLISHABLE_KEY
+
+// Optional: use a local gateway configured for the development Supabase project.
+// LENS_LICENSE_API_BASE_URL = http:/$()/127.0.0.1:8787

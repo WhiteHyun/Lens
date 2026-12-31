@@ -1,0 +1,102 @@
+name: Refresh Developer ID Profile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-profile:
+    name: Create Developer ID profile
+    runs-on: macos-26
+    timeout-minutes: 10
+    environment: release
+
+    steps:
+      - name: Check out profile tooling
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Create and validate profile
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          p12_path="${RUNNER_TEMP}/lens-developer-id-${GITHUB_RUN_ID}.p12"
+          certificate_path="${RUNNER_TEMP}/lens-developer-id-${GITHUB_RUN_ID}.pem"
+          profile_path="${RUNNER_TEMP}/Lens-Developer-ID-${GITHUB_RUN_ID}.provisionprofile"
+          profile_plist_path="${RUNNER_TEMP}/Lens-Developer-ID-${GITHUB_RUN_ID}.plist"
+
+          printf '%s' "${DEVELOPER_ID_P12_BASE64}" | base64 -D > "${p12_path}"
+          # GitHub: `openssl` is OpenSSL 4 there, which rejects the RC2 encryption of a .p12 from Keychain Access.
+          /usr/bin/openssl pkcs12 \
+            -in "${p12_path}" \
+            -clcerts \
+            -nokeys \
+            -passin "pass:${DEVELOPER_ID_P12_PASSWORD}" \
+            -out "${certificate_path}"
+          certificate_serial="$(/usr/bin/openssl x509 -in "${certificate_path}" -noout -serial | cut -d= -f2)"
+
+          PROFILE_NAME="Lens Developer ID Release ${GITHUB_RUN_ID}" \
+          PROFILE_OUTPUT_PATH="${profile_path}" \
+          BUNDLE_IDENTIFIER="com.whitehyun.Lens" \
+          DEVELOPER_ID_CERTIFICATE_SERIAL="${certificate_serial}" \
+            node scripts/create-developer-id-profile.mjs
+
+          security cms -D -i "${profile_path}" > "${profile_plist_path}"
+          python3 - "${profile_plist_path}" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as profile_file:
+              profile = plistlib.load(profile_file)
+          entitlements = profile.get("Entitlements", {})
+          if not profile.get("ProvisionsAllDevices"):
+              raise SystemExit("Profile is not authorized for Developer ID distribution.")
+          if "iCloud.com.whitehyun.Lens" not in entitlements.get(
+              "com.apple.developer.icloud-container-identifiers", []
+          ):
+              raise SystemExit("Profile does not authorize the Lens CloudKit container.")
+          icloud_services = entitlements.get("com.apple.developer.icloud-services", [])
+          if icloud_services != "*" and (
+              not isinstance(icloud_services, list) or "CloudKit" not in icloud_services
+          ):
+              raise SystemExit("Profile does not authorize CloudKit.")
+          if entitlements.get("com.apple.developer.aps-environment") != "production":
+              raise SystemExit("Profile does not authorize production push notifications.")
+          PY
+
+          chmod 600 "${p12_path}" "${certificate_path}" "${profile_path}" "${profile_plist_path}"
+          echo "PROFILE_PATH=${profile_path}" >> "${GITHUB_ENV}"
+          echo "P12_PATH=${p12_path}" >> "${GITHUB_ENV}"
+          echo "CERTIFICATE_PATH=${certificate_path}" >> "${GITHUB_ENV}"
+          echo "PROFILE_PLIST_PATH=${profile_plist_path}" >> "${GITHUB_ENV}"
+
+      - name: Upload validated profile
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lens-Developer-ID-profile
+          path: ${{ env.PROFILE_PATH }}
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Remove temporary credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f \
+            "${P12_PATH:-}" \
+            "${CERTIFICATE_PATH:-}" \
+            "${PROFILE_PATH:-}" \
+            "${PROFILE_PLIST_PATH:-}"

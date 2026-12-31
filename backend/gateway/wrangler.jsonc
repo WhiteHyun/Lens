@@ -1,0 +1,50 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "lens-api-gateway-development",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-20",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "api-dev.lens.whitehyun.com",
+      "custom_domain": true
+    }
+  ],
+  "keep_vars": true,
+  "vars": {
+    "LENS_GATEWAY_MAX_BODY_BYTES": "65536",
+    "LENS_GATEWAY_MAX_RESPONSE_BYTES": "262144",
+    "LENS_GATEWAY_REQUEST_BODY_TIMEOUT_MS": "10000",
+    "LENS_GATEWAY_REQUEST_TIMEOUT_MS": "85000"
+  },
+  "secrets": {
+    "required": [
+      "LENS_SUPABASE_ORIGIN",
+      "LENS_SUPABASE_PUBLISHABLE_KEY"
+    ]
+  },
+  "env": {
+    "production": {
+      "name": "lens-api-gateway",
+      "workers_dev": false,
+      "vars": {
+        "LENS_GATEWAY_MAX_BODY_BYTES": "65536",
+        "LENS_GATEWAY_MAX_RESPONSE_BYTES": "262144",
+        "LENS_GATEWAY_REQUEST_BODY_TIMEOUT_MS": "10000",
+        "LENS_GATEWAY_REQUEST_TIMEOUT_MS": "85000"
+      },
+      "routes": [
+        {
+          "pattern": "api.lens.whitehyun.com",
+          "custom_domain": true
+        }
+      ],
+      "secrets": {
+        "required": [
+          "LENS_SUPABASE_ORIGIN",
+          "LENS_SUPABASE_PUBLISHABLE_KEY"
+        ]
+      }
+    }
+  }
+}

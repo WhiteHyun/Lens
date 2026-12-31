@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      lint: ${{ steps.filter.outputs.lint }}
+      proxy_engine: ${{ steps.filter.outputs.proxy_engine }}
+      lens_mcp: ${{ steps.filter.outputs.lens_mcp }}
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+
+  rules:
+    name: Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check comments and documents
+        run: scripts/check-rules.py
+
+      - name: Check the third-party notices
+        run: scripts/third-party-notices.py --check
+
+  backend:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Set up pinned npm
+        run: |
+          npm install --global npm@12.0.1 --prefix "$RUNNER_TEMP/npm"
+          "$RUNNER_TEMP/npm/bin/npm" --version
+          echo "$RUNNER_TEMP/npm/bin" >> "$GITHUB_PATH"
+
+      - name: Install backend tools
+        run: npm ci --strict-allow-scripts
+
+      - name: Check backend contracts and Edge Functions
+        run: npm run check
+
+      - name: Check Team Space migrations and permissions
+        run: bash ../scripts/test-team-spaces.sh --sql-only
+
+  lint:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lint == 'true') }}
+    name: Lint
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup mise
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          brew install mise
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+          mise trust
+          mise install swiftformat swiftlint
+
+      - name: SwiftFormat
+        run: swiftformat --lint .
+
+      - name: SwiftLint
+        run: swiftlint lint
+
+  proxy-engine-test:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.proxy_engine == 'true') }}
+    name: ProxyEngine Tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve dependencies
+        run: swift package --package-path ProxyEngine --scratch-path "$RUNNER_TEMP/proxy-engine" --cache-path "$RUNNER_TEMP/swiftpm-cache" resolve
+
+      - name: Build
+        run: swift build --package-path ProxyEngine --scratch-path "$RUNNER_TEMP/proxy-engine" --cache-path "$RUNNER_TEMP/swiftpm-cache"
+
+      - name: Test
+        run: swift test --package-path ProxyEngine --scratch-path "$RUNNER_TEMP/proxy-engine" --cache-path "$RUNNER_TEMP/swiftpm-cache"
+
+  lens-mcp-test:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lens_mcp == 'true') }}
+    name: LensMCP Tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve dependencies
+        run: swift package --package-path LensMCP --scratch-path "$RUNNER_TEMP/lens-mcp" --cache-path "$RUNNER_TEMP/swiftpm-cache" resolve
+
+      - name: Build
+        run: swift build --package-path LensMCP --scratch-path "$RUNNER_TEMP/lens-mcp" --cache-path "$RUNNER_TEMP/swiftpm-cache"
+
+      - name: Test
+        run: swift test --package-path LensMCP --scratch-path "$RUNNER_TEMP/lens-mcp" --cache-path "$RUNNER_TEMP/swiftpm-cache"
+
+  app-build:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app == 'true') }}
+    name: Lens Build (${{ matrix.scheme }})
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [Lens-Development, Lens-Production]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        # GitHub: a macOS runner has as little as 14 GB free, and its other Xcodes take several GB each.
+        if: runner.environment == 'github-hosted'
+        run: |
+          selected="$(xcode-select -p)"
+          for app in /Applications/Xcode*.app; do
+            if [[ ! -L "${app}" && ! "${app}/Contents/Developer" -ef "${selected}" ]]; then
+              sudo rm -rf "${app}"
+            fi
+          done
+          df -h /System/Volumes/Data
+
+      - name: Ensure Metal compiler is available
+        run: |
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun metal --version
+
+      - name: Setup mise
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          brew install mise
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+          mise trust
+          mise install tuist
+
+      - name: Generate Xcode project
+        run: tuist generate --no-open
+
+      - name: Build
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          xcodebuild build \
+            -scheme "$SCHEME" \
+            -workspace Lens.xcworkspace \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/Lens-DerivedData" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/Lens-SourcePackages" \
+            -disablePackageRepositoryCache \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Check the string catalog
+        if: matrix.scheme == 'Lens-Development'
+        run: scripts/check-localization.py --intermediates "$RUNNER_TEMP/Lens-DerivedData/Build/Intermediates.noindex/Lens.build"
+
+      - uses: actions/setup-node@v4
+        if: matrix.scheme == 'Lens-Development'
+        with:
+          node-version: 22.22.2
+
+      - name: Test Team Space sharing and concurrent edits
+        if: matrix.scheme == 'Lens-Development'
+        env:
+          LENS_UI_TESTS_DERIVED_DATA: ${{ runner.temp }}/Lens-DerivedData
+        run: |
+          bash scripts/test-team-spaces.sh \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/Lens-SourcePackages" \
+            -disableAutomaticPackageResolution -skipPackageUpdates

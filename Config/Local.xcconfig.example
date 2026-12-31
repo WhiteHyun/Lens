@@ -1,0 +1,3 @@
+// Replaced by Local.Development.xcconfig.example and Local.Production.xcconfig.example.
+// Local.xcconfig is no longer loaded; migrate its development publishable key
+// to Local.Development.xcconfig.

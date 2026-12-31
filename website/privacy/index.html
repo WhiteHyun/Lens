@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lens Privacy</title>
+  <meta name="description" content="How Lens handles usage statistics, crash reports, feedback and content you share in Team Spaces.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .privacy-page main { max-width: 720px; margin: 0 auto; padding: 120px 16px 80px; }
+    .privacy-page h1 { font-size: clamp(40px, 6vw, 64px); margin: 0 0 16px; }
+    .privacy-page h2 { font-size: 22px; margin: 44px 0 12px; }
+    .privacy-page p, .privacy-page li { color: var(--ink-2); font-size: 16px; line-height: 1.65; }
+    .privacy-page ul { padding-left: 20px; }
+    .privacy-page li + li { margin-top: 6px; }
+    .privacy-page code { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.9em; }
+    .privacy-page a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+    .privacy-page .updated { color: var(--ink-3); font-size: 14px; }
+    .privacy-page [hidden] { display: none; }
+  </style>
+  <script type="module">
+    function language() {
+      const asked = new URLSearchParams(location.search).get('lang');
+      if (asked === 'ko' || asked === 'en') return asked;
+      try {
+        const saved = JSON.parse(localStorage.getItem('lens-site.lang'));
+        if (saved === 'ko' || saved === 'en') return saved;
+      } catch { /* storage unavailable */ }
+      return (navigator.languages || [navigator.language]).some((l) => /^ko\b/i.test(l || '')) ? 'ko' : 'en';
+    }
+    const lang = language();
+    document.documentElement.lang = lang;
+    for (const article of document.querySelectorAll('article[lang]')) article.hidden = article.lang !== lang;
+    document.title = lang === 'ko' ? 'Lens 개인정보 보호' : 'Lens Privacy';
+  </script>
+</head>
+<body class="privacy-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="lens-mark"><path class="logo-a" d="M 440 152 C 303.033 152 192 263.033 192 400 C 192 536.967 303.033 648 440 648 C 468 648 496 645 524 640 L 524 610 L 486 610 C 460.595 610 440 589.405 440 564 L 440 152 Z"/><path class="logo-b" d="M 500 386 C 683.363 386 832 494.794 832 629 C 832 763.206 720.967 872 584 872 L 584 598 C 584 571.494 562.506 550 536 550 L 500 550 L 500 386 Z"/></g></defs></svg>
+  <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <main>
+    <article lang="en">
+      <h1>Privacy</h1>
+      <p class="updated">Updated December 30, 2026</p>
+      <p>Lens captures network traffic on your Mac. Usage statistics and crash reports are optional. Sharing rules and requests with a team is a separate choice.</p>
+
+      <h2>What Lens sends</h2>
+      <ul>
+        <li><strong>Usage statistics</strong> go to Amplitude. Lens counts captures, rule applications and MCP tool calls and errors by day, app version and random Space ID. It records app launches, updates, feedback category, onboarding progress, release notes and first use of features such as search, saved requests, OAuth 2.0, environments, HAR import, resending a request after a 401, rules for some devices and Team Spaces. It counts how many simulators sent traffic in a day and how often rules for some devices applied, without the devices’ names or identifiers. Proxy diagnostics include start times and outcomes, setup checks and session totals for connections, TLS failures and captures. Lens also records whether the app received traffic. Chat events include suggestion and attachment flags, response timing and outcomes, reference clicks, action categories and approval choices.</li>
+        <li><strong>Crash reports</strong>, to Sentry: when Lens crashes or stops responding, the stack trace, the Lens and macOS versions, and device details such as the Mac's model, memory, locale and time zone. URLs, host names, IP and email addresses are removed from the report's text, and your user name from file paths, before it is sent. Each report carries a random ID Lens makes for crash reports alone, not the usage statistics ID, so Sentry can count how many Macs a problem reaches. Turning crash reports off deletes it.</li>
+        <li><strong>Feedback</strong>, only when you send it from Help › Send Feedback…: your message, the reply address if you give one, and the Lens and macOS versions. It goes through Lens's server to the team's Discord channel.</li>
+      </ul>
+      <p>Every report carries the Lens version, the macOS version and whether the Mac is Apple silicon or Intel. Lens counts your Mac by a random ID it makes on your Mac, not by your account. Turning usage statistics off deletes that ID.</p>
+
+      <h2>What usage statistics and crash reports exclude</h2>
+      <p>These reports exclude search terms, chat messages, replies, attachment contents, captured URLs, host names, paths, query values, headers, bodies, cookies, tokens and WebSocket messages. They also exclude the names of your Spaces, rules and saved requests, what AI clients asked Lens to do, your device addresses, the names of the apps you debug and your Lens account.</p>
+
+      <h2>What you share in a Team Space</h2>
+      <p>When you create a Team Space, Lens stores the team name, member account IDs and roles, draft and published versions in Supabase. If you set a name and picture for yourself, Lens stores them there too, and everyone in your teams sees them with your role and account ID. You can change or clear them in Settings, and they are deleted with your account. Copying a personal Space makes a separate draft. Members can read the draft and published versions. Anyone signed in with a valid invitation link can preview the team name, the role and the name of the team’s owner. The first person to accept joins the team.</p>
+      <p>Rules and saved requests can include names, URLs, headers and bodies. Check for secrets before sharing. Lens does not copy your traffic history, authentication settings, environment values or local files into the team draft.</p>
+      <p>Saving a draft sends your edits to Supabase. With Live edits on, Lens saves automatically and shares cursor positions with other editors. Owners and editors can restore up to five earlier drafts and see who edited them and when, if it was recorded. Removing a member stops future access. Copies already applied on their Mac remain there. Deleting the team deletes its server drafts and published versions.</p>
+
+      <h2>Turning off usage statistics and crash reports</h2>
+      <p>Open Lens › Settings › Privacy and turn off <strong>Share anonymous usage statistics</strong>, <strong>Share crash reports</strong>, or both. Lens stops at once and deletes the usage counts it hadn't sent yet.</p>
+
+      <h2>Your own traffic to Sentry and Amplitude</h2>
+      <p>Lens sends its reports around your system proxy, so they don't appear among the traffic you capture. Your own apps' requests to Sentry and Amplitude still show up as usual.</p>
+
+      <h2>Questions</h2>
+      <p>Use Help › Send Feedback… in Lens. <a href="/">Back to Lens</a></p>
+    </article>
+
+    <article lang="ko" hidden>
+      <h1>개인정보 보호</h1>
+      <p class="updated">2026년 12월 30일 갱신</p>
+      <p>Lens는 Mac에서 네트워크 트래픽을 캡처합니다. 사용 통계와 크래시 보고서는 각각 끌 수 있습니다. 규칙과 요청을 팀에 공유할지는 별도로 선택합니다.</p>
+
+      <h2>Lens가 보내는 것</h2>
+      <ul>
+        <li><strong>사용 통계</strong>(Amplitude): 캡처한 요청 수, 규칙 적용 횟수, MCP 도구 호출과 오류 횟수를 날짜, 앱 버전, 무작위 Space ID별로 셉니다. 앱 실행, 업데이트, 피드백 종류, 온보딩 진행, 릴리스 노트 확인도 기록합니다. 검색, 저장한 요청, OAuth 2.0, 환경, HAR 가져오기, 401 응답 뒤 다시 보내기, 기기별 규칙, Team Space 같은 기능은 처음 쓸 때 기록합니다. 하루에 요청을 보낸 시뮬레이터 수와 기기별 규칙이 적용된 횟수도 세며, 기기 이름과 식별자는 보내지 않습니다. 프록시 진단에는 시작에 걸린 시간과 결과, 설정 확인 결과, 세션별 연결 수·TLS 실패 수·캡처 수가 들어갑니다. 앱이 트래픽을 받았는지도 기록합니다. 채팅 이벤트에는 제안과 첨부를 썼는지, 응답 시간과 결과, 참조를 눌렀는지, 작업 종류, 승인 여부가 들어갑니다.</li>
+        <li><strong>크래시 보고서</strong>(Sentry): Lens가 충돌하거나 응답하지 않을 때 스택 트레이스, Lens와 macOS 버전, 그리고 Mac 모델·메모리·언어 설정·시간대 같은 기기 정보. 보내기 전에 보고서 글에서 URL, 호스트 이름, IP 주소, 이메일 주소를, 파일 경로에서 사용자 이름을 지웁니다. 보고서에는 Lens가 크래시 보고만을 위해 만든 무작위 ID가 붙습니다. 사용 통계 ID와는 다르며, Sentry가 문제를 겪은 Mac의 수를 세는 데 씁니다. 크래시 보고서를 끄면 그 ID를 지웁니다.</li>
+        <li><strong>피드백</strong>: 도움말 › 피드백 보내기…에서 직접 보낼 때만. 메시지, 적어 주신 답장 주소, Lens와 macOS 버전. Lens 서버를 거쳐 팀의 Discord 채널로 갑니다.</li>
+      </ul>
+      <p>모든 보고에는 Lens 버전, macOS 버전, Apple 실리콘인지 Intel인지가 들어갑니다. Lens는 계정이 아니라 Mac에서 만든 무작위 ID로 Mac을 셉니다. 사용 통계를 끄면 그 ID를 지웁니다.</p>
+
+      <h2>사용 통계와 크래시 보고서에서 제외하는 정보</h2>
+      <p>두 보고서에는 검색어, 채팅 메시지와 답변, 첨부 내용, 캡처한 URL, 호스트 이름, 경로, 쿼리 값, 헤더, 본문, 쿠키, 토큰, WebSocket 메시지가 포함되지 않습니다. Space·규칙·저장한 요청의 이름, AI 클라이언트가 Lens에 요청한 내용, 기기 주소, 디버깅하는 앱의 이름, Lens 계정도 제외합니다.</p>
+
+      <h2>Team Space에서 공유하는 정보</h2>
+      <p>Team Space를 만들면 팀 이름, 멤버의 계정 ID와 권한, 초안과 발행본을 Supabase에 저장합니다. 내 이름과 그림을 정하면 그것도 함께 저장하며, 같은 팀의 모두에게 권한, 계정 ID와 함께 보입니다. 설정에서 바꾸거나 지울 수 있고, 계정을 삭제하면 함께 삭제됩니다. 개인 Space를 복사하면 별도의 팀 초안이 생깁니다. 멤버는 초안과 발행본을 볼 수 있습니다. 유효한 초대 링크를 받은 사람은 로그인 후 팀 이름, 권한, 팀 소유자의 이름을 미리 볼 수 있고, 처음 수락한 한 명만 가입합니다.</p>
+      <p>규칙과 저장한 요청에는 이름, URL, 헤더, 본문이 포함될 수 있습니다. 공유 전에 비밀 값이 있는지 확인하세요. 캡처한 트래픽 기록, 인증 설정, 환경 변수 값, 로컬 파일은 팀 초안에 복사하지 않습니다.</p>
+      <p>초안을 저장하면 변경 내용이 Supabase로 전송됩니다. 실시간 편집을 켜면 자동으로 저장하고 다른 편집자와 커서 위치를 공유합니다. 소유자와 편집자는 이전 초안을 최대 5개까지 복원하고, 기록이 있으면 누가 언제 편집했는지 볼 수 있습니다. 멤버를 삭제하면 이후 접근은 차단되지만 이미 그 Mac에 적용한 사본은 남습니다. 팀을 삭제하면 서버의 초안과 발행본도 삭제됩니다.</p>
+
+      <h2>사용 통계와 크래시 보고서를 끄는 방법</h2>
+      <p>Lens › 설정 › 개인정보 보호에서 <strong>익명 사용 통계 보내기</strong>, <strong>크래시 보고서 보내기</strong> 중 하나나 둘 다 끄세요. Lens는 바로 멈추고 아직 보내지 않은 사용 통계를 지웁니다.</p>
+
+      <h2>내 앱의 Sentry·Amplitude 트래픽</h2>
+      <p>Lens는 자기 보고를 시스템 프록시를 거치지 않고 보내므로 캡처한 트래픽에 섞이지 않습니다. 내 앱이 Sentry와 Amplitude로 보내는 요청은 평소처럼 보입니다.</p>
+
+      <h2>문의</h2>
+      <p>Lens의 도움말 › 피드백 보내기…를 이용하세요. <a href="/?lang=ko">Lens로 돌아가기</a></p>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <a class="brand brand-sm" href="/">
+      <svg class="logo" viewBox="172 132 680 760" aria-hidden="true"><use href="#lens-mark"/></svg>
+      Lens
+    </a>
+    <span class="footer-note">Made on a Mac, for Macs. © 2026</span>
+  </footer>
+</body>
+</html>

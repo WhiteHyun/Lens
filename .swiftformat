@@ -1,0 +1,52 @@
+--swift-version 6.2
+--language-mode 6
+
+--indent 2
+--ifdef no-indent
+--indent-strings true
+--max-width 130
+--empty-braces linebreak
+--extension-acl on-declarations
+--guard-else next-line
+--short-optionals always
+--doc-comments preserve
+--import-grouping testable-bottom
+--trailing-commas multi-element-lists
+--single-line-for-each convert
+
+--wrap-ternary before-operators
+--wrap-string-interpolation preserve
+--wrap-arguments before-first
+--wrap-collections before-first
+--wrap-conditions before-first
+--wrap-return-type never
+--wrap-effects never
+--wrap-type-aliases before-first
+--allow-partial-wrapping false
+
+--func-attributes prev-line
+--computed-var-attributes prev-line
+--stored-var-attributes same-line
+--complex-attributes prev-line
+--type-attributes prev-line
+
+--prefer-synthesized-init-for-internal-structs View,ViewBuilder
+
+--modifier-order private,fileprivate,internal,package,public,open,private(set),fileprivate(set),internal(set),package(set),public(set),open(set),override,final,dynamic,optional,required,convenience,indirect,isolated,nonisolated,nonisolated(unsafe),lazy,weak,unowned,unowned(safe),unowned(unsafe),static,class,borrowing,consuming,mutating,nonmutating,prefix,infix,postfix,async
+
+--enable \
+    blankLineAfterSwitchCase, \
+    blockComments, \
+    noGuardInTests, \
+    preferFinalClasses, \
+    propertyTypes, \
+    singlePropertyPerLine, \
+    testSuiteAccessControl, \
+    validateTestCases, \
+    wrapEnumCases, \
+    wrapMultilineConditionalAssignment
+
+--disable wrapMultilineStatementBraces
+
+--exclude Carthage,Pods,Derived,Tuist/.build,.build,build,Dependencies,**/*.xcodeproj,**/*.xcworkspace
+

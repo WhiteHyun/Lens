@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lens Release Notes</title>
+  <meta name="description" content="What changed in each version of Lens, the native HTTP(S) debugging proxy for the Mac.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .releases-page main { max-width: 720px; margin: 0 auto; padding: 120px 24px 72px; }
+    .releases-page h1 { margin: 0; font-size: clamp(40px, 6vw, 64px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 620; text-wrap: balance; }
+    .releases-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 36px 0 24px; font-family: var(--font-mono); font-size: 13px; }
+    .jump-label { margin-right: 4px; color: var(--ink-3); }
+    .releases-jump a { padding: 3px 10px; border-radius: 999px; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); font-variant-numeric: tabular-nums; }
+    .releases-jump a:hover { color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
+    .release { padding: 56px 0; border-top: 1px solid var(--line); scroll-margin-top: 24px; }
+    .release-when { margin: 0 0 14px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+    .release h2 { margin: 0; font-size: clamp(28px, 4vw, 36px); line-height: 1.12; letter-spacing: -0.035em; font-weight: 620; text-wrap: balance; }
+    .release h2 a:hover { color: var(--accent-ink); }
+    .release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 16px 0 0; font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .release-badge { padding: 2px 8px; border-radius: 6px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+    .release-builds { color: var(--ink-3); }
+    .release-tag { padding: 2px 10px; border-radius: 999px; font-family: var(--font-sans); font-size: 12px; font-weight: 560; color: var(--accent-ink); background: var(--accent-soft); }
+    .release-summary { margin: 22px 0 0; font-size: 18px; line-height: 1.6; color: var(--ink-2); text-wrap: pretty; }
+    .release-changes { margin: 36px 0 0; padding: 0; list-style: none; }
+    .release-changes li + li { margin-top: 26px; }
+    .release-changes h3 { margin: 0; font-size: 17px; line-height: 1.4; letter-spacing: -0.012em; font-weight: 600; color: var(--ink); text-wrap: balance; }
+    .release-changes p { margin: 6px 0 0; font-size: 16px; line-height: 1.65; color: var(--ink-2); text-wrap: pretty; }
+    .release-changes kbd { font-size: 0.82em; padding: 0.1em 0.4em; border-radius: 6px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+    .release-changes a, .releases-earlier a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+    .releases-earlier { margin: 0; padding-top: 28px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+    :lang(ko) .release h2, :lang(ko) .releases-page h1 { letter-spacing: -0.02em; word-break: keep-all; }
+    :lang(ko) .release-summary, :lang(ko) .release-changes { word-break: keep-all; }
+    :lang(ko) .release-when, :lang(ko) .jump-label, :lang(ko) .release-tag { font-family: var(--font-sans); }
+    @media (max-width: 720px) {
+      .releases-page main { padding-top: 96px; }
+      .release { padding: 44px 0; }
+    }
+  </style>
+  <script type="module" src="/releases/releases.js"></script>
+</head>
+<body class="releases-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="lens-mark"><path class="logo-a" d="M 440 152 C 303.033 152 192 263.033 192 400 C 192 536.967 303.033 648 440 648 C 468 648 496 645 524 640 L 524 610 L 486 610 C 460.595 610 440 589.405 440 564 L 440 152 Z"/><path class="logo-b" d="M 500 386 C 683.363 386 832 494.794 832 629 C 832 763.206 720.967 872 584 872 L 584 598 C 584 571.494 562.506 550 536 550 L 500 550 L 500 386 Z"/></g></defs></svg>
+  <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <main>
+    <h1 id="heading">Release Notes</h1>
+    <p class="lede" id="lede">Every version of Lens for Mac, newest first.</p>
+    <nav class="releases-jump" id="jump" aria-label="Versions"></nav>
+    <div id="releases"><noscript><p class="lede">Turn on JavaScript to read the release notes.</p></noscript></div>
+    <p class="releases-earlier" id="earlier">Each version includes its patch releases. <a href="/download/">Download Lens</a> · <a href="/">Back to Lens</a></p>
+  </main>
+
+  <footer class="footer">
+    <a class="brand brand-sm" href="/">
+      <svg class="logo" viewBox="172 132 680 760" aria-hidden="true"><use href="#lens-mark"/></svg>
+      Lens
+    </a>
+    <span class="footer-note">Made on a Mac, for Macs. © 2026</span>
+  </footer>
+</body>
+</html>
