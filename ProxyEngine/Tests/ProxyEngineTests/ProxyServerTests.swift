@@ -89,7 +89,21 @@ struct ProxyServerTests {
     )
   }
 
+  private static let portsBelowEphemeralRange = 20000 ..< 49000
+
   private static func makeListeningSocket() throws -> (fileDescriptor: Int32, port: Int) {
+    var failure = SocketTestError(operation: "bind", code: EADDRINUSE)
+    for port in portsBelowEphemeralRange.shuffled().prefix(20) {
+      do {
+        return try (listen(on: port), port)
+      } catch let error as SocketTestError {
+        failure = error
+      }
+    }
+    throw failure
+  }
+
+  private static func listen(on port: Int) throws -> Int32 {
     let fileDescriptor = socket(AF_INET, SOCK_STREAM, 0)
     guard fileDescriptor >= 0 else {
       throw SocketTestError(operation: "socket", code: errno)
@@ -98,7 +112,7 @@ struct ProxyServerTests {
     var address = sockaddr_in()
     address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
     address.sin_family = sa_family_t(AF_INET)
-    address.sin_port = in_port_t(0)
+    address.sin_port = in_port_t(port).bigEndian
     address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
 
     let bindResult = withUnsafePointer(to: &address) { pointer in
@@ -112,25 +126,13 @@ struct ProxyServerTests {
       throw SocketTestError(operation: "bind", code: code)
     }
 
-    guard listen(fileDescriptor, 1) == 0 else {
+    guard Darwin.listen(fileDescriptor, 1) == 0 else {
       let code = errno
       Darwin.close(fileDescriptor)
       throw SocketTestError(operation: "listen", code: code)
     }
 
-    var addressLength = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let nameResult = withUnsafeMutablePointer(to: &address) { pointer in
-      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
-        getsockname(fileDescriptor, socketAddress, &addressLength)
-      }
-    }
-    guard nameResult == 0 else {
-      let code = errno
-      Darwin.close(fileDescriptor)
-      throw SocketTestError(operation: "getsockname", code: code)
-    }
-
-    return (fileDescriptor, Int(UInt16(bigEndian: address.sin_port)))
+    return fileDescriptor
   }
 }
 
