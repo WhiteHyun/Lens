@@ -28,13 +28,14 @@ struct OutlineGrip: NSViewRepresentable {
 }
 
 final class GripView: NSView {
-  private static let escapeKeyCode: UInt16 = 53
-
   let controller: OutlineDragController
-  private var edgeScroll: EdgeScroll = .init()
-  private var link: CADisplayLink?
-  private var monitor: Any?
-  private var scrolls: (any NSObjectProtocol)?
+  private lazy var follower: DragFollower = .init(
+    axis: .vertical,
+    pointer: { [controller] in controller.isFollowing ? controller.pointer.y : nil },
+    scrolled: { [weak self] in self?.measure() },
+    cancelled: { [weak self] in self?.putBack() },
+    ended: { [weak self] in self?.follower.stop() },
+  )
 
   init(controller: OutlineDragController) {
     self.controller = controller
@@ -44,10 +45,6 @@ final class GripView: NSView {
   @available(*, unavailable)
   required init?(coder _: NSCoder) {
     fatalError("init(coder:) has not been implemented")
-  }
-
-  isolated deinit {
-    stopFollowing()
   }
 
   override var isFlipped: Bool {
@@ -66,7 +63,7 @@ final class GripView: NSView {
   }
 
   func stop() {
-    stopFollowing()
+    follower.stop()
     controller.finish()
   }
 
@@ -101,14 +98,14 @@ final class GripView: NSView {
       measure()
     }
     controller.pointerMoved(to: convert(event.locationInWindow, from: nil))
-    if controller.isFollowing {
-      follow()
+    if controller.isFollowing, let scrollView = controller.table?.enclosingScrollView {
+      follower.start(in: self, scrolling: scrollView)
     }
   }
 
   override func mouseUp(with _: NSEvent) {
     controller.pointerReleased()
-    stopFollowing()
+    follower.stop()
   }
 
   override func scrollWheel(with event: NSEvent) {
@@ -173,55 +170,9 @@ final class GripView: NSView {
     controller.listMoved(origin: first.minY, height: bounds.height)
   }
 
-  private func follow() {
-    guard link == nil, let scrollView = controller.table?.enclosingScrollView else { return }
-    edgeScroll = EdgeScroll()
-    let link = displayLink(target: self, selector: #selector(frameWillShow))
-    link.add(to: .main, forMode: .common)
-    self.link = link
-    scrollView.contentView.postsBoundsChangedNotifications = true
-    scrolls = NotificationCenter.default.addObserver(
-      forName: NSView.boundsDidChangeNotification,
-      object: scrollView.contentView,
-      queue: .main,
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.measure() }
-    }
-    monitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.keyDown, .rightMouseDown, .otherMouseDown]
-    ) { [weak self] event in
-      guard let self, controller.isFollowing else { return event }
-      if event.type == .keyDown, event.keyCode == Self.escapeKeyCode {
-        controller.dragCancelled()
-        stopFollowing()
-      }
-      return nil
-    }
-  }
-
-  private func stopFollowing() {
-    link?.invalidate()
-    link = nil
-    if let monitor {
-      NSEvent.removeMonitor(monitor)
-    }
-    monitor = nil
-    if let scrolls {
-      NotificationCenter.default.removeObserver(scrolls)
-    }
-    scrolls = nil
-  }
-
-  @objc
-  private func frameWillShow(_ link: CADisplayLink) {
-    guard controller.isFollowing, let scrollView = controller.table?.enclosingScrollView else { return stopFollowing() }
-    let step = edgeScroll.step(pointer: controller.pointer.y, length: bounds.height, at: link.timestamp)
-    guard step != 0 else { return }
-    let clip = scrollView.contentView
-    let frames = (link.targetTimestamp - link.timestamp) * 60
-    let bounds = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: step * frames))
-    clip.scroll(to: bounds.origin)
-    scrollView.reflectScrolledClipView(clip)
+  private func putBack() {
+    controller.dragCancelled()
+    follower.stop()
   }
 }
 

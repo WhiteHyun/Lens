@@ -33,7 +33,6 @@ struct RequestTabPress: NSViewRepresentable {
 
 final class RequestTabPressView: NSView {
   private static let middleButton = 2
-  private static let escapeKeyCode: UInt16 = 53
 
   let drag: RequestTabDragController
   var spot: (CGFloat) -> RequestTabLayout.Spot? = { _ in nil }
@@ -44,9 +43,13 @@ final class RequestTabPressView: NSView {
 
   private var pressed: RequestTabLayout.Spot?
   private var lastTitle: UUID?
-  private var edgeScroll: EdgeScroll = .init(zone: 24)
-  private var link: CADisplayLink?
-  private var monitor: Any?
+  private lazy var follower: DragFollower = .init(
+    axis: .horizontal,
+    zone: 24,
+    pointer: { [drag] in drag.isFollowing ? drag.pointer : nil },
+    cancelled: { [weak self] in self?.putBack() },
+    ended: { [weak self] in self?.stopFollowing() },
+  )
 
   init(drag: RequestTabDragController) {
     self.drag = drag
@@ -56,10 +59,6 @@ final class RequestTabPressView: NSView {
   @available(*, unavailable)
   required init?(coder _: NSCoder) {
     fatalError("init(coder:) has not been implemented")
-  }
-
-  isolated deinit {
-    stopFollowing()
   }
 
   override var isFlipped: Bool {
@@ -191,33 +190,16 @@ final class RequestTabPressView: NSView {
   }
 
   private func follow() {
-    guard link == nil else { return }
+    guard !follower.isRunning else { return }
     lastTitle = nil
-    edgeScroll = EdgeScroll(zone: 24)
-    let link = displayLink(target: self, selector: #selector(frameWillShow))
-    link.add(to: .main, forMode: .common)
-    self.link = link
-    monitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.keyDown, .rightMouseDown, .otherMouseDown]
-    ) { [weak self] event in
-      guard let self, drag.isFollowing else { return event }
-      if event.type == .keyDown, event.keyCode == Self.escapeKeyCode {
-        putBack()
-      }
-      return nil
-    }
+    follower.start(in: self, scrolling: drag.scrollView)
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(putBack), name: NSWindow.didResignKeyNotification, object: window)
     center.addObserver(self, selector: #selector(dialogChanged), name: LensDialogPresence.didChangeNotification, object: nil)
   }
 
   private func stopFollowing() {
-    link?.invalidate()
-    link = nil
-    if let monitor {
-      NSEvent.removeMonitor(monitor)
-    }
-    monitor = nil
+    follower.stop()
     let center = NotificationCenter.default
     center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
     center.removeObserver(self, name: LensDialogPresence.didChangeNotification, object: nil)
@@ -236,19 +218,8 @@ final class RequestTabPressView: NSView {
     }
   }
 
-  @objc
-  private func frameWillShow(_ link: CADisplayLink) {
-    guard drag.isFollowing else { return stopFollowing() }
-    scroll(at: link.timestamp, frames: (link.targetTimestamp - link.timestamp) * 60)
-  }
-
   func scroll(at time: TimeInterval, frames: Double) {
-    let step = edgeScroll.step(pointer: drag.pointer, length: bounds.width, at: time)
-    guard step != 0, let scrollView = drag.scrollView else { return }
-    let clip = scrollView.contentView
-    let bounds = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: step * frames, dy: 0))
-    clip.scroll(to: bounds.origin)
-    scrollView.reflectScrolledClipView(clip)
+    follower.scroll(at: time, frames: frames)
   }
 }
 
