@@ -64,6 +64,14 @@ English is the source language and Korean (`ko`) is translated; wording rules an
 - **Comments:** write none. Say it with a name, a type, a test or a lint rule. The one exception is behavior forced from outside (a platform, a library, a protocol): one English line that names the cause, such as `// AppKit: …` or `// RFC 6455 5.4: …`. SwiftLint `comment_names_outside_cause` enforces this for Swift, `scripts/check-rules.py` for the other languages. A new cause goes on the list in both.
 - **Documents:** keep only what someone has to follow by hand and no tool checks (`docs/releasing.md`, `docs/localization.md`, `backend/docs/deployment.md`). Reasons for a change go in its pull request. `scripts/check-rules.py` refuses a document that isn't on its list.
 
+## Pull Requests
+
+Follow [CONTRIBUTING.md](CONTRIBUTING.md). Titles, descriptions, commits and review replies are in English, whatever language you talk with your user in.
+
+- Fill in every section of `.github/pull_request_template.md`. `.github/automation/pull_request_text.py` checks the title and the sections.
+- Under Testing, list only commands you ran, with their real results. Say what you did not or could not test.
+- Under AI use, name yourself and what you did. Open a draft until your user has read the whole change.
+
 ## Architecture
 
 The project is split into two layers, plus the LensMCP package for AI-client access:

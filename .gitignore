@@ -31,7 +31,6 @@ DerivedData/
 
 # AI agents
 .agents/
-AGENTS.md
 
 # Profiling
 *.profraw
