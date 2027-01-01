@@ -30,6 +30,8 @@ struct SidebarHostMenu: View {
   let page: TrafficPage
   let sender: String?
   let isMuted: Bool
+  var moveUp: (() -> Void)?
+  var moveDown: (() -> Void)?
 
   @Environment(AppState.self) private var appState
   @Environment(\.inspectedHosts) private var inspectedHosts
@@ -42,6 +44,12 @@ struct SidebarHostMenu: View {
       Button("Inspect Host") { inspectedHosts.add(name) }
     }
     Button("Clear Traffic for \(title)") { appState.clearTrafficButtonTapped(for: page) }
+    if let moveUp {
+      Button("Move Up", action: moveUp)
+    }
+    if let moveDown {
+      Button("Move Down", action: moveDown)
+    }
     Divider()
     Button(isMuted ? "Unmute Host" : "Mute Host") { appState.muteButtonTapped(host: host) }
   }

@@ -160,7 +160,7 @@ struct SidebarRowMenuTests {
 }
 
 @MainActor
-private final class HostedSidebar {
+final class HostedSidebar {
   private struct Page: View {
     @Bindable var appState: AppState
     let capture: SidebarCapture
@@ -239,6 +239,22 @@ private final class HostedSidebar {
     return found
   }
 
+  func send(_ type: NSEvent.EventType, depth: CGFloat) async throws {
+    let event = try #require(NSEvent.mouseEvent(
+      with: type,
+      location: NSPoint(x: 80, y: size.height - depth),
+      modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: window.windowNumber,
+      context: nil,
+      eventNumber: 0,
+      clickCount: 1,
+      pressure: 1,
+    ))
+    window.sendEvent(event)
+    try await Task.sleep(for: .milliseconds(20))
+  }
+
   func spaceMenu() throws -> [String] {
     let last = try #require(depths.last)
     let below = try menu(at: last)
@@ -246,9 +262,12 @@ private final class HostedSidebar {
     return items.map { $0.isSeparatorItem ? "—" : $0.title }
   }
 
-  func choose(_ title: String) throws {
+  func choose(_ title: String, inMenuWith other: String? = nil) throws {
     for depth in depths {
       guard let menu = try menu(at: depth) else { continue }
+      if let other, menu.indexOfItem(withTitle: other) < 0 {
+        continue
+      }
       let index = menu.indexOfItem(withTitle: title)
       if index >= 0 {
         menu.performActionForItem(at: index)

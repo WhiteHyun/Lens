@@ -358,6 +358,7 @@ struct SidebarView: View {
           }
         }
         .scrollIndicators(.never)
+        .coordinateSpace(.named(SidebarHostDrag.viewport))
         .modifier(ListContinues { captureContinues = $0 })
         .overlayPreferenceValue(SidebarSelectionPlaceKey.self) { place in
           selectionPill(proxy, place: place)
@@ -472,13 +473,26 @@ struct SidebarView: View {
         rowGlyph("globe")
       }
       .contextMenu {
+        if !hostOrder.isByRequestCount {
+          Button("Sort by Request Count") { sortByRequestCountButtonTapped() }
+        }
         if !presentedMutedHosts.isEmpty {
           SidebarDomainsMenu(showsMutedHosts: $showMutedHosts)
         }
       }
       if domainsExpanded {
-        ForEach(hosts, id: \.host) { entry in
-          hostRow(host: entry.host, count: entry.count, level: 1)
+        SidebarHostRows(
+          hosts: hosts,
+          mutedCount: hosts.count { isMuted($0.host) },
+          moved: placeHosts,
+        ) { index, entry in
+          hostRow(
+            host: entry.host,
+            count: entry.count,
+            level: 1,
+            moveUp: hostMove(from: index, to: index - 1, in: hosts),
+            moveDown: hostMove(from: index, to: index + 1, in: hosts),
+          )
         }
       }
     }
@@ -863,10 +877,41 @@ struct SidebarView: View {
   }
 
   private var partitionedHostEntries: [SidebarCapture.Host] {
-    let entries = capture.hosts
-    let active = entries.filter { !presentedMutedHosts.contains(MutedHostRecord.normalizedHost($0.host)) }
-    let silenced = entries.filter { presentedMutedHosts.contains(MutedHostRecord.normalizedHost($0.host)) }
-    return active + silenced
+    let entries = hostOrder.arranged(capture.hosts)
+    return entries.filter { !isMuted($0.host) } + entries.filter { isMuted($0.host) }
+  }
+
+  private func isMuted(_ host: String) -> Bool {
+    presentedMutedHosts.contains(MutedHostRecord.normalizedHost(host))
+  }
+
+  private var hostOrder: SidebarHostOrder {
+    pageSnapshot?.hostOrder ?? appState.hostOrders[appState.activeSpaceId]
+  }
+
+  private func placeHosts(_ hosts: [String]) {
+    var order = hostOrder
+    order.place(hosts.filter { !isMuted($0) }, in: order.arranged(capture.hosts).map(\.host))
+    order.place(hosts.filter(isMuted), in: order.hosts)
+    appState.hostOrders[appState.activeSpaceId] = order
+  }
+
+  private func hostMove(from index: Int, to next: Int, in hosts: [SidebarCapture.Host]) -> (() -> Void)? {
+    guard
+      hosts.indices.contains(index), hosts.indices.contains(next),
+      isMuted(hosts[index].host) == isMuted(hosts[next].host)
+    else { return nil }
+    return {
+      var order = hosts.map(\.host)
+      order.swapAt(index, next)
+      withAnimation(.sidebarReflow.unlessReduced(reduceMotion)) { placeHosts(order) }
+    }
+  }
+
+  private func sortByRequestCountButtonTapped() {
+    withAnimation(.sidebarReflow.unlessReduced(reduceMotion)) {
+      appState.hostOrders[appState.activeSpaceId] = .init()
+    }
   }
 
   private var presentedMutedHosts: Set<String> {
@@ -924,8 +969,10 @@ struct SidebarView: View {
     app: TrafficClientApp.ID? = nil,
     sender: String? = nil,
     level: Int,
+    moveUp: (() -> Void)? = nil,
+    moveDown: (() -> Void)? = nil,
   ) -> some View {
-    let isMuted = presentedMutedHosts.contains(MutedHostRecord.normalizedHost(host))
+    let isMuted = isMuted(host)
     let section = device.map { SidebarSection.deviceFilter($0, app: app, host: host) } ?? .hostFilter(host)
     let selected = selection == section
     Button {
@@ -954,6 +1001,8 @@ struct SidebarView: View {
         page: TrafficPage(host: host, device: device, app: app),
         sender: sender,
         isMuted: isMuted,
+        moveUp: moveUp,
+        moveDown: moveDown,
       )
     }
   }

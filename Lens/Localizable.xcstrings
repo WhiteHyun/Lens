@@ -25064,6 +25064,17 @@
         }
       }
     },
+    "Sort by Request Count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요청 수로 정렬"
+          }
+        }
+      }
+    },
     "Sorted ascending" : {
       "extractionState" : "manual",
       "localizations" : {

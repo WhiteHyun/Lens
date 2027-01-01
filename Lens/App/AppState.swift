@@ -246,6 +246,7 @@ final class AppState {
         sessionCount: counts[space.id, default: 0],
         mutedHosts: showsTraffic ? (isActive ? mutedHosts : persistence?.loadMutedHosts(forSpace: space.id) ?? []) : [],
         accentHex: theme(for: space.id).map(Self.identityColor) ?? space.colorHex,
+        hostOrder: hostOrders[space.id],
       ))
     })
   }
@@ -355,6 +356,7 @@ final class AppState {
   @ObservationIgnored private var mcpActivityTask: Task<Void, Never>?
   @ObservationIgnored private var coreLosses: [ContinuousClock.Instant] = []
   let captureRunLibrary: CaptureRunLibrary
+  let hostOrders: SidebarHostOrders = .init()
   let captureRecorder: CaptureRecorder
   let systemProxyManager: SystemProxyManager
   let certificateTrustManager: CertificateTrustManager
@@ -2142,7 +2144,9 @@ final class AppState {
     guard spaceId != Space.defaultID, !isTeamSpace(spaceId), spaces.contains(where: { $0.id == spaceId }) else { return }
     let wasActive = activeSpaceId == spaceId
     spaceStore.send(.deleteSpaceButtonTapped(spaceId))
-    guard !spaces.contains(where: { $0.id == spaceId }), wasActive else { return }
+    guard !spaces.contains(where: { $0.id == spaceId }) else { return }
+    hostOrders[spaceId] = .init()
+    guard wasActive else { return }
 
     runtimeDebouncer.cancel(key: "space-runtime")
     pendingMutedHostsAutosave = nil
