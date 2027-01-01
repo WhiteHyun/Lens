@@ -46,14 +46,14 @@ jobs:
 
     steps:
       - name: Check out release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ env.RELEASE_TAG }}
           path: source
 
       - name: Check out release tooling
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: release-tools
@@ -157,7 +157,7 @@ jobs:
           echo "LENS_LICENSE_API_BASE_URL=${api_url}" >> "${GITHUB_ENV}"
 
       - name: Check out update repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WhiteHyun/lens-updates
           path: lens-updates
@@ -578,7 +578,7 @@ jobs:
 
       - name: Upload DMG artifact
         if: env.PUBLISH_RELEASE != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Lens-${{ env.VERSION }}
           path: ${{ env.DMG_PATH }}
@@ -605,7 +605,7 @@ jobs:
 
       - name: Check out Homebrew tap repository
         if: env.PUBLISH_RELEASE == 'true' && env.HAS_DISTRIBUTION_KEYS == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WhiteHyun/homebrew-lens
           path: homebrew-lens
@@ -613,7 +613,7 @@ jobs:
 
       - name: Check out agent plugin repository
         if: env.PUBLISH_RELEASE == 'true' && env.HAS_DISTRIBUTION_KEYS == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WhiteHyun/lens-plugins
           path: lens-plugins
