@@ -1,6 +1,6 @@
 # Contributing
 
-Open an issue before a large change, so we can agree on it first. Report a vulnerability as [SECURITY.md](SECURITY.md) says, not in an issue.
+Open an issue before a large change, so we can agree on it first. Do the same for any change, however small, to certificates (`ProxyEngine/Sources/ProxyEngine/Certificate`), the privileged helper (`LensHelper`) or `.github/workflows`. Issues can be in English or Korean. Report a vulnerability as [SECURITY.md](SECURITY.md) says, not in an issue.
 
 ## Build
 
@@ -38,6 +38,18 @@ scripts/check-rules.py
 - `CLAUDE.md` describes the architecture and the rules for code, comments and documents. They hold for people as much as for agents.
 - `DESIGN.md` decides how the UI looks. `docs/localization.md` covers new text; Korean can be left to us.
 - After changing a package, run `scripts/third-party-notices.py --checkouts <DerivedData>/SourcePackages/checkouts`.
-- Say in the pull request why the change is needed and how you tested it. Add a screenshot when the UI changes.
+
+## The pull request
+
+- Write the title, description, commits and review replies in English.
+- Title it `type(scope): summary`, such as `fix(proxy): close idle connections`. It becomes the commit on `main`.
+- Make one change per pull request.
+- Fill in every section of the template. Under Testing, give the commands you ran and their results, and what you could not test.
+
+## Using AI
+
+AI-assisted changes are welcome and held to the same standard. You are the author: read every line before you ask for a review (open a draft until then), and be ready to explain it and answer reviews yourself. Name the tool and what it did under AI use. We close pull requests that claim tests nobody ran, or whose author can't explain them.
+
+## License
 
 Contributions are under the [Apache License 2.0](LICENSE), as its section 5 says. There is nothing to sign.

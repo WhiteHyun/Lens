@@ -17,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 DOCUMENTS = {
+    ".github/pull_request_template.md",
+    "AGENTS.md",
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "DESIGN.md",
