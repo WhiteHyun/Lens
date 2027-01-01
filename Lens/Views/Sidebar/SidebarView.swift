@@ -975,7 +975,9 @@ struct SidebarView: View {
         setExpanded(!expanded, for: group)
       }
     } label: {
-      Color.clear.sidebarRowContent()
+      Color.clear
+        .frame(height: SidebarMetrics.rowHeight)
+        .sidebarRowContent()
     }
     .buttonStyle(PressButtonStyle(.sidebarRow, actsOnPress: group.filter != nil))
     .accessibilityLabel(Text(verbatim: "\(title), \(countLabel)"))
