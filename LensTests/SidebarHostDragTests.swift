@@ -54,6 +54,9 @@ struct SidebarHostDragTests {
     drag.finish()
     drag.pointerMoved("a", in: Self.hosts, among: 0 ..< 4, from: 100, to: 300)
     #expect(drag.held == nil)
+    drag.pointerMoved("b", in: Self.hosts, among: 0 ..< 4, from: 100, to: 300)
+    #expect(drag.held == "b")
+    drag.finish()
     #expect(drag.pointerReleased() == nil)
 
     drag.pointerMoved("a", in: Self.hosts, among: 0 ..< 4, from: 100, to: 300)

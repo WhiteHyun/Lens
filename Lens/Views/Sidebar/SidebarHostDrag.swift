@@ -23,7 +23,7 @@ final class SidebarHostDrag {
 
   @ObservationIgnored private var start: (pointer: CGFloat, scrolled: CGFloat) = (0, 0)
   @ObservationIgnored private var pointer: CGFloat = 0
-  @ObservationIgnored private var isSpent = false
+  @ObservationIgnored private var spent: String?
   @ObservationIgnored private var settling: Task<Void, Never>?
   @ObservationIgnored private lazy var follower: DragFollower = .init(
     axis: .vertical,
@@ -48,7 +48,7 @@ final class SidebarHostDrag {
   }
 
   func pointerMoved(_ host: String, in hosts: [SidebarCapture.Host], among places: Range<Int>, from: CGFloat, to: CGFloat) {
-    guard !isSpent else { return }
+    guard spent != host else { return }
     pointer = to
     if !isFollowing {
       pickUp(host, in: hosts, among: places, from: from)
@@ -57,7 +57,7 @@ final class SidebarHostDrag {
   }
 
   func pointerReleased() -> [String]? {
-    isSpent = false
+    spent = nil
     guard isFollowing, let line, let frozen else { return nil }
     settle()
     return line.target == line.start ? nil : line.order(of: frozen.map(\.host))
@@ -65,7 +65,7 @@ final class SidebarHostDrag {
 
   func dragCancelled() {
     guard isFollowing else { return }
-    isSpent = true
+    spent = held
     line?.returnHome()
     settle()
   }

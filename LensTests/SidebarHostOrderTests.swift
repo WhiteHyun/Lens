@@ -32,6 +32,7 @@ struct SidebarHostOrderTests {
     (order: "", listed: "abcd", moved: "dabc", result: "dabc"),
     (order: "abcd", listed: "abcd", moved: "ca", result: "cbad"),
     (order: "abcd", listed: "ad", moved: "da", result: "dbca"),
+    (order: "", listed: "acn", moved: "bac", result: "banc"),
     (order: "xabc", listed: "abc", moved: "cba", result: "xcba"),
   ])
   func `placing some leaves the others where they were`(order: String, listed: String, moved: String, result: String) {

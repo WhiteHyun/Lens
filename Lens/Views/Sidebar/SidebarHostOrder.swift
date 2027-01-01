@@ -20,9 +20,10 @@ nonisolated struct SidebarHostOrder: Equatable {
 
   mutating func place(_ moved: [String], in listed: [String]) {
     let members = Set(moved)
-    let placed = Set(hosts)
+    var known = Set(hosts)
     var next = moved.makeIterator()
-    hosts = (hosts + listed.filter { !placed.contains($0) }).map { members.contains($0) ? next.next() ?? $0 : $0 }
+    hosts += (listed + moved).filter { known.insert($0).inserted }
+    hosts = hosts.map { members.contains($0) ? next.next() ?? $0 : $0 }
   }
 }
 
