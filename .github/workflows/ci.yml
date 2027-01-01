@@ -18,6 +18,7 @@ jobs:
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       lint: ${{ steps.filter.outputs.lint }}
@@ -25,9 +26,10 @@ jobs:
       lens_mcp: ${{ steps.filter.outputs.lens_mcp }}
       app: ${{ steps.filter.outputs.app }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - id: filter
         env:
@@ -38,8 +40,11 @@ jobs:
   rules:
     name: Rules
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check comments and documents
         run: scripts/check-rules.py
@@ -52,13 +57,16 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     name: Backend Checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
           cache: npm
@@ -83,32 +91,46 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lint == 'true') }}
     name: Lint
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup mise
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew install mise
-          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
           mise trust
           mise install swiftformat swiftlint
+          dirname "$(command -v mise)" >> "$GITHUB_PATH"
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
 
       - name: SwiftFormat
-        run: swiftformat --lint .
+        shell: bash
+        run: |
+          # GitHub: a Linux runner has too few cores for SwiftFormat to lint every file at once within its time limit.
+          git ls-files -z '*.swift' |
+            xargs -0 -n 1 -P "$(nproc)" swiftformat --lint --quiet --reporter github-actions-log
 
       - name: SwiftLint
-        run: swiftlint lint
+        run: |
+          swift_bin="$(dirname "$(readlink -f "$(command -v swift)")")"
+          LINUX_SOURCEKIT_LIB_PATH="$(dirname "$swift_bin")/lib" swiftlint lint
 
   proxy-engine-test:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.proxy_engine == 'true') }}
     name: ProxyEngine Tests
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Resolve dependencies
         run: swift package --package-path ProxyEngine --scratch-path "$RUNNER_TEMP/proxy-engine" --cache-path "$RUNNER_TEMP/swiftpm-cache" resolve
@@ -124,8 +146,11 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lens_mcp == 'true') }}
     name: LensMCP Tests
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Resolve dependencies
         run: swift package --package-path LensMCP --scratch-path "$RUNNER_TEMP/lens-mcp" --cache-path "$RUNNER_TEMP/swiftpm-cache" resolve
@@ -141,24 +166,33 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app == 'true') }}
     name: Lens Build (${{ matrix.scheme }})
     runs-on: macos-26
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         scheme: [Lens-Development, Lens-Production]
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/build/DerivedData
+      TUIST_SOURCE_PACKAGES: ${{ github.workspace }}/build/SourcePackages
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Free disk space
-        # GitHub: a macOS runner has as little as 14 GB free, and its other Xcodes take several GB each.
         if: runner.environment == 'github-hosted'
         run: |
+          # GitHub: a macOS runner can have as little as 14 GB free, and its other Xcodes take several GB each.
+          free_gb() { df -g /System/Volumes/Data | awk 'NR == 2 { print $4 }'; }
+          echo "$(free_gb) GB free at the start"
           selected="$(xcode-select -p)"
           for app in /Applications/Xcode*.app; do
-            if [[ ! -L "${app}" && ! "${app}/Contents/Developer" -ef "${selected}" ]]; then
-              sudo rm -rf "${app}"
+            (( $(free_gb) < 60 )) || break
+            if [[ ! -L "$app" && ! "$app/Contents/Developer" -ef "$selected" ]]; then
+              sudo rm -rf "$app"
+              echo "$(free_gb) GB free without $app"
             fi
           done
-          df -h /System/Volumes/Data
 
       - name: Ensure Metal compiler is available
         run: |
@@ -179,35 +213,56 @@ jobs:
       - name: Generate Xcode project
         run: tuist generate --no-open
 
-      - name: Build
-        env:
-          SCHEME: ${{ matrix.scheme }}
+      - name: Build the Release configuration
+        if: matrix.scheme == 'Lens-Production'
         run: |
           xcodebuild build \
-            -scheme "$SCHEME" \
+            -scheme Lens-Production \
+            -configuration Release \
             -workspace Lens.xcworkspace \
-            -destination 'platform=macOS' \
-            -derivedDataPath "$RUNNER_TEMP/Lens-DerivedData" \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/Lens-SourcePackages" \
-            -disablePackageRepositoryCache \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -clonedSourcePackagesDirPath "$TUIST_SOURCE_PACKAGES" \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
-            COMPILER_INDEX_STORE_ENABLE=NO
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone
 
-      - name: Check the string catalog
-        if: matrix.scheme == 'Lens-Development'
-        run: scripts/check-localization.py --intermediates "$RUNNER_TEMP/Lens-DerivedData/Build/Intermediates.noindex/Lens.build"
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.scheme == 'Lens-Development'
         with:
           node-version: 22.22.2
 
-      - name: Test Team Space sharing and concurrent edits
+      - name: Build and test Team Space sharing and concurrent edits
         if: matrix.scheme == 'Lens-Development'
         env:
-          LENS_UI_TESTS_DERIVED_DATA: ${{ runner.temp }}/Lens-DerivedData
+          LENS_UI_TESTS_DERIVED_DATA: ${{ env.DERIVED_DATA }}
         run: |
           bash scripts/test-team-spaces.sh \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/Lens-SourcePackages" \
-            -disableAutomaticPackageResolution -skipPackageUpdates
+            -clonedSourcePackagesDirPath "$TUIST_SOURCE_PACKAGES" \
+            -disableAutomaticPackageResolution -skipPackageUpdates \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Check the string catalog
+        if: matrix.scheme == 'Lens-Development'
+        run: scripts/check-localization.py --intermediates "$DERIVED_DATA/Build/Intermediates.noindex/Lens.build"
+
+  passed:
+    name: CI Passed
+    needs: [changes, rules, backend, lint, proxy-engine-test, lens-mcp-test, app-build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or wasn't needed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '
+            {"backend": "backend", "lint": "lint", "proxy-engine-test": "proxy_engine", "lens-mcp-test": "lens_mcp", "app-build": "app"} as $output
+            | .changes.outputs as $needed
+            | to_entries
+            | all(.value.result == "success" or (.value.result == "skipped" and $needed[$output[.key] // ""] == "false"))
+          ' <<< "$RESULTS"
