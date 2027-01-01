@@ -38,6 +38,15 @@ struct SidebarRowMenuTests {
   }
 
   @Test
+  func `rows keep their height in a window with room to spare`() async throws {
+    let appState = try await makeAppState()
+    let short = try await HostedSidebar(appState).rowDepths()
+    let tall = try await HostedSidebar(appState, height: 1200).rowDepths()
+    #expect(short.count > 1)
+    expectNoDifference(tall, short)
+  }
+
+  @Test
   func `Clear Traffic on a device's host leaves what others sent there, and the page`() async throws {
     let appState = try await makeAppState()
     let sidebar = try await HostedSidebar(appState)
@@ -166,14 +175,14 @@ private final class HostedSidebar {
     }
   }
 
-  private static let size: CGSize = .init(width: 256, height: 640)
-
+  private let size: CGSize
   private let window: NSWindow
   private let host: NSView
   private let defaults: UserDefaults
   private let suite: String
 
-  init(_ appState: AppState) async throws {
+  init(_ appState: AppState, height: CGFloat = 640) async throws {
+    let size = CGSize(width: 256, height: height)
     let suite = "SidebarRowMenuTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defaults.set(true, forKey: "sidebarDomainsExpanded")
@@ -182,9 +191,9 @@ private final class HostedSidebar {
     capture.cancel()
 
     let page = Page(appState: appState, capture: capture, defaults: defaults)
-    let host = NSHostingView(rootView: page.frame(width: Self.size.width, height: Self.size.height))
+    let host = NSHostingView(rootView: page.frame(width: size.width, height: size.height))
     let window = NSWindow(
-      contentRect: CGRect(origin: CGPoint(x: -20000, y: -34000), size: Self.size),
+      contentRect: CGRect(origin: CGPoint(x: -20000, y: -34000), size: size),
       styleMask: [.borderless],
       backing: .buffered,
       defer: false,
@@ -193,6 +202,7 @@ private final class HostedSidebar {
     window.contentView = host
     window.orderFrontRegardless()
 
+    self.size = size
     self.suite = suite
     self.defaults = defaults
     self.host = host
@@ -210,7 +220,7 @@ private final class HostedSidebar {
 
   func menus() throws -> [[String]] {
     var found = [[String]]()
-    for depth in Self.depths {
+    for depth in depths {
       let titles = try menu(at: depth)?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? []
       if !titles.isEmpty, titles != found.last {
         found.append(titles)
@@ -219,15 +229,25 @@ private final class HostedSidebar {
     return found
   }
 
+  func rowDepths() throws -> [String: CGFloat] {
+    var found = [String: CGFloat]()
+    for depth in depths {
+      if let title = try menu(at: depth)?.items.first(where: { $0.title.hasPrefix("Clear Traffic") })?.title {
+        found[title] = found[title] ?? depth
+      }
+    }
+    return found
+  }
+
   func spaceMenu() throws -> [String] {
-    let last = try #require(Self.depths.last)
+    let last = try #require(depths.last)
     let below = try menu(at: last)
     let items = try #require(below?.items)
     return items.map { $0.isSeparatorItem ? "—" : $0.title }
   }
 
   func choose(_ title: String) throws {
-    for depth in Self.depths {
+    for depth in depths {
       guard let menu = try menu(at: depth) else { continue }
       let index = menu.indexOfItem(withTitle: title)
       if index >= 0 {
@@ -238,12 +258,12 @@ private final class HostedSidebar {
     Issue.record("No \(title)")
   }
 
-  private static var depths: [CGFloat] {
+  private var depths: [CGFloat] {
     Array(stride(from: 4, to: size.height, by: 8))
   }
 
   private func menu(at depth: CGFloat) throws -> NSMenu? {
-    let place = NSPoint(x: 80, y: Self.size.height - depth)
+    let place = NSPoint(x: 80, y: size.height - depth)
     let click = try #require(NSEvent.mouseEvent(
       with: .rightMouseDown,
       location: place,
